@@ -1,0 +1,17 @@
+{
+  "id": "/subscriptions/<subscription-id>/resourceGroups/rg-test/providers/Microsoft.ContainerService/managedClusters/aks-test",
+  "name": "aks-test",
+  "location": "koreacentral",
+  "kubernetesVersion": "1.36.3",
+  "currentKubernetesVersion": "1.36.3",
+  "provisioningState": "Succeeded",
+  "sku": { "name": "Base", "tier": "Free" },
+  "identity": { "type": "SystemAssigned" },
+  "networkProfile": {
+    "networkPlugin": "azure",
+    "networkPluginMode": "overlay",
+    "networkPolicy": "azure"
+  },
+  "oidcIssuerProfile": { "enabled": true },
+  "securityProfile": { "workloadIdentity": { "enabled": true } }
+}

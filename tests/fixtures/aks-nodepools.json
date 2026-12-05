@@ -1,0 +1,26 @@
+[
+  {
+    "name": "nodepool1",
+    "mode": "System",
+    "osSku": "Ubuntu",
+    "workloadRuntime": "OCIContainer",
+    "count": 1,
+    "vmSize": "Standard_D4ds_v5",
+    "nodeLabels": null,
+    "nodeImageVersion": "AKSUbuntu-2204gen2containerd-202611.01.0",
+    "provisioningState": "Succeeded",
+    "podSubnetId": null
+  },
+  {
+    "name": "sandbox",
+    "mode": "User",
+    "osSku": "AzureLinux",
+    "workloadRuntime": "KataVmIsolation",
+    "count": 1,
+    "vmSize": "Standard_D8as_v5",
+    "nodeLabels": { "agents.ai.azure.com/sandbox-node": "true" },
+    "nodeImageVersion": "AKSAzureLinux-V3katagen2-202608.14.0",
+    "provisioningState": "Succeeded",
+    "podSubnetId": null
+  }
+]

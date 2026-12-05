@@ -3,3 +3,4 @@ work/
 *.log
 .env
 kubeconfig*
+testResults.xml
