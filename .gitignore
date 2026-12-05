@@ -1,0 +1,5 @@
+work/
+.azure/
+*.log
+.env
+kubeconfig*
