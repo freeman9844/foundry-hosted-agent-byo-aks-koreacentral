@@ -28,7 +28,7 @@ function Get-SandboxPlacementReport {
         if ($Namespace -and $ns -notin $Namespace) { continue }
 
         $nodeName = $p.spec.nodeName
-        $labels = $nodeLabels[$nodeName]
+        $labels = if ($nodeName) { $nodeLabels[$nodeName] }
         $runtime = [string]$p.spec.runtimeClassName
         $isSandbox = (Get-LabelValue $labels $script:SandboxNodeLabel) -eq 'true'
         $isKata = [bool]($script:KataNodeLabels | Where-Object { (Get-LabelValue $labels $_) -eq 'true' })

@@ -10,4 +10,12 @@ Describe 'Get-SandboxPlacementReport' {
     It 'marks pod on non-sandbox node as fail' { ($r | Where-Object Pod -eq 'agent-on-system').Pass | Should -BeFalse }
     It 'marks runc runtime as fail' { ($r | Where-Object Pod -eq 'agent-runc').Pass | Should -BeFalse }
     It 'filters by namespace' { (Get-SandboxPlacementReport -Pods $pods -Nodes $nodes -Namespace 'proj-ns').Namespace | Select-Object -Unique | Should -Be 'proj-ns' }
+    It 'reports pending pod without node as fail instead of throwing' {
+        $pending = [pscustomobject]@{ items = @([pscustomobject]@{
+            metadata = [pscustomobject]@{ name = 'agent-pending'; namespace = 'proj-ns' }
+            spec     = [pscustomobject]@{ runtimeClassName = 'kata-vm-isolation' } }) }
+        $p = Get-SandboxPlacementReport -Pods $pending -Nodes $nodes
+        $p.Pod | Should -Be 'agent-pending'
+        $p.Pass | Should -BeFalse
+    }
 }

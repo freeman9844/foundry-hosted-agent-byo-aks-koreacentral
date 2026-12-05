@@ -10,6 +10,7 @@ param(
 # Foundry component logs and Azure Monitor metrics. A direct blob listing is attempted last.
 
 $ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot 'lib\SnapshotBlob.psm1') -Force
 $kubeArgs = @()
 if ($Kubeconfig) { $kubeArgs += @('--kubeconfig', (Resolve-Path $Kubeconfig).Path) }
 $sinceUtc = $Since.ToUniversalTime()
@@ -54,7 +55,7 @@ if ($LASTEXITCODE) {
     return
 }
 foreach ($c in ($containers | ConvertFrom-Json)) {
-    az storage blob list --account-name $StorageAccount --auth-mode login -c $c.name -o json | ConvertFrom-Json |
-        Where-Object { [datetime]$_.properties.lastModified -ge $sinceUtc } |
+    $blobs = @(az storage blob list --account-name $StorageAccount --auth-mode login -c $c.name -o json | ConvertFrom-Json)
+    Select-BlobModifiedSince -Blobs $blobs -SinceUtc $sinceUtc |
         ForEach-Object { [pscustomobject]@{ Container = $c.name; Name = $_.name; Size = $_.properties.contentLength; LastModified = $_.properties.lastModified } }
 }

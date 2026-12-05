@@ -31,6 +31,16 @@ Describe 'ConvertTo-RedactedText' {
     It 'redacts upn' {
         ConvertTo-RedactedText -Text 'user: a.b@Contoso123.onmicrosoft.com' | Should -Be 'user: <user-upn>'
     }
+
+    It 'redacts corporate email upn but keeps github noreply address' {
+        ConvertTo-RedactedText -Text 'user: first.last@contoso.com' | Should -Be 'user: <user-upn>'
+        ConvertTo-RedactedText -Text 'Copilot <1+Copilot@users.noreply.github.com>' | Should -Be 'Copilot <1+Copilot@users.noreply.github.com>'
+    }
+
+    It 'redacts guid glued to word characters' {
+        ConvertTo-RedactedText -Text 'kv11111111-2222-3333-4444-555555555555 pe_11111111-2222-3333-4444-555555555555' |
+            Should -Be 'kv<guid> pe_<guid>'
+    }
 }
 
 Describe 'Find-SensitiveText' {

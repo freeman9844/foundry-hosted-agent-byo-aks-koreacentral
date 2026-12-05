@@ -9,7 +9,7 @@
 샘플 에이전트는 `docker.remoteBuild: true`라서 이미지를 로컬 PC가 아니라 ACR에서 빌드합니다. 로컬에 Docker Desktop이 없어도 됩니다.
 
 ```powershell
-Set-Location work\sample
+Set-Location "$repo\work\sample"
 $env:AZD_ALPHA_ENABLE_AGENTS_BYO_AKS = "true"
 azd deploy --no-prompt
 ```

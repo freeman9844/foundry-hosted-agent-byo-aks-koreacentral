@@ -25,7 +25,7 @@ infra:
 ## 2. azd 환경 구성
 
 ```powershell
-Set-Location work\sample
+Set-Location "$repo\work\sample"
 $sub   = az account show --query id -o tsv
 $aksId = az aks show -g rg-foundry-byoaks-krc -n aks-foundry-byoaks-krc --query id -o tsv
 

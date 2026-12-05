@@ -6,9 +6,10 @@
 
 ## 1. 샘플 클론
 
-샘플은 이 저장소에 복사하지 않고 직접 클론해서 씁니다. 검증에 사용한 커밋은 `7f7e4c3`입니다.
+샘플은 이 저장소에 복사하지 않고 직접 클론해서 씁니다. 검증에 사용한 커밋은 `7f7e4c3`입니다. 이 저장소 루트에서 실행하고, 루트 경로를 `$repo`에 저장해 둡니다. 이후 장의 명령은 작업 폴더가 바뀌어도 동작하도록 `$repo` 기준 경로를 씁니다. 새 PowerShell 창을 열었다면 저장소 루트에서 `$repo = (Get-Location).Path`를 다시 실행하세요.
 
 ```powershell
+$repo = (Get-Location).Path
 git clone https://github.com/Azure-Samples/foundry-hosted-agents-on-your-aks work\sample
 git -C work\sample checkout 7f7e4c3
 ```
@@ -159,8 +160,8 @@ az role assignment create --assignee-object-id $me --assignee-principal-type Use
 ### kubeconfig 준비와 노드 목록
 
 ```powershell
-az aks get-credentials -g rg-foundry-byoaks-krc -n aks-foundry-byoaks-krc --file .azure\kubeconfig --overwrite-existing
-$env:KUBECONFIG = (Resolve-Path .azure\kubeconfig).Path
+az aks get-credentials -g rg-foundry-byoaks-krc -n aks-foundry-byoaks-krc --file "$repo\.azure\kubeconfig" --overwrite-existing
+$env:KUBECONFIG = "$repo\.azure\kubeconfig"
 kubelogin convert-kubeconfig -l azurecli
 kubectl get nodes -L agents.ai.azure.com/sandbox-node,kubernetes.azure.com/agentpool
 ```

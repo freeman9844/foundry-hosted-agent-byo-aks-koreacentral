@@ -53,7 +53,7 @@ Learn의 [Feature availability and limitations](https://learn.microsoft.com/en-u
 
 ```powershell
 $env:AZD_ALPHA_ENABLE_AGENTS_BYO_AKS = 'true'
-Set-Location work\sample
+Set-Location "$repo\work\sample"
 azd down --purge --force
 ```
 
@@ -86,7 +86,7 @@ false
 0
 ```
 
-리소스 그룹, AKS 노드 리소스 그룹, soft-delete된 Foundry 계정이 모두 남지 않았습니다. 로컬의 `.azure\kubeconfig`와 `work\sample` 폴더는 필요 없으면 지웁니다.
+리소스 그룹, AKS 노드 리소스 그룹, soft-delete된 Foundry 계정이 모두 남지 않았습니다. 로컬의 `$repo\.azure\kubeconfig`와 `work\sample` 폴더는 필요 없으면 지웁니다.
 
 ## 다음 단계
 

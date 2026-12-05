@@ -9,19 +9,21 @@
 | V3 | 호출 trace가 App Insights에 남는가? | ✅ 통과 |
 | V4 | sandbox 노드 풀을 늘리고 줄이면 어떻게 되는가? | ✅ 통과 (주의사항 있음) |
 
+이 장의 명령은 04장에 이어 `$repo\work\sample`에서 실행합니다(`azd`가 `azure.yaml`을 찾아야 하므로). 이 저장소의 스크립트와 kubeconfig는 `$repo`([02장 1절](02-provision-aks.md#1-샘플-클론)) 기준 경로로 지정합니다.
+
 ## V1. Kata VM 격리 배치
 
 ### 확인 도구: `Get-SandboxPlacement.ps1`
 
-`kubectl get pods -A -o json`과 `kubectl get nodes -o json`을 합쳐 Pod마다 아래 3가지를 판정하는 스크립트를 만들었습니다(`scripts/lib/SandboxPlacement.psm1`, Pester 테스트 4개).
+`kubectl get pods -A -o json`과 `kubectl get nodes -o json`을 합쳐 Pod마다 아래 3가지를 판정하는 스크립트를 만들었습니다(`scripts/lib/SandboxPlacement.psm1`, Pester 테스트 5개). 아직 노드에 배정되지 않은 Pending Pod는 `Pass=False`로 표시합니다.
 
 - `NodeIsSandbox`: 노드에 `agents.ai.azure.com/sandbox-node=true` 레이블이 있는가
 - `NodeIsKata`: 노드에 `kubernetes.azure.com/kata-vm-isolation=true`(또는 `kata-mshv-vm-isolation=true`) 레이블이 있는가
 - `Pass`: 위 2개가 모두 참이고, Pod의 `runtimeClassName`에 `kata`가 들어 있는가
 
 ```powershell
-$env:KUBECONFIG = (Resolve-Path .azure\kubeconfig).Path
-.\scripts\Get-SandboxPlacement.ps1 -Kubeconfig .azure\kubeconfig -Namespace <project-namespace>
+$env:KUBECONFIG = "$repo\.azure\kubeconfig"
+& "$repo\scripts\Get-SandboxPlacement.ps1" -Kubeconfig "$repo\.azure\kubeconfig" -Namespace <project-namespace>
 ```
 
 ### 실제 결과
@@ -151,7 +153,7 @@ HTTP 409
 08:35:30 Operation=InitializeSnapshotStorage Outcome=Succeeded Snapshot lifecycle operations are enabled.
 ```
 
-> `azd down`은 azd가 만든 리소스만 지웁니다. 직접 만든 private endpoint와 DNS 영역은 같은 리소스 그룹에 만들었으므로, 06장의 리소스 그룹 삭제로 함께 정리됩니다.
+> 직접 만든 private endpoint와 DNS 영역은 azd가 만든 리소스 그룹(`rg-foundry-byoaks-krc`)에 두었으므로, 정리 시 함께 삭제됩니다. 이번 검증에서는 `azd down --purge`가 리소스 그룹 전체를 지웠습니다([06장 3절](06-troubleshooting-cleanup.md#3-정리)).
 
 ### 확인 도구: `Get-SessionSnapshot.ps1`
 
@@ -162,8 +164,8 @@ Storage 공용 접근이 막혀 있어 내 PC에서는 `az storage blob list`를
 3. Blob 목록(`--auth-mode login`) — 데이터 플레인에 접근할 수 있는 환경에서만 출력하고, 접근할 수 없으면 경고만 남깁니다.
 
 ```powershell
-.\scripts\Get-SessionSnapshot.ps1 -StorageAccount <storage-account> -ResourceGroup rg-foundry-byoaks-krc `
-  -Since ([datetime]'2026-12-05T08:50:00Z') -Kubeconfig .azure\kubeconfig
+& "$repo\scripts\Get-SessionSnapshot.ps1" -StorageAccount <storage-account> -ResourceGroup rg-foundry-byoaks-krc `
+  -Since ([datetime]'2026-12-05T08:50:00Z') -Kubeconfig "$repo\.azure\kubeconfig"
 ```
 
 ### 테스트 시나리오
@@ -245,8 +247,8 @@ Blob `Transactions` 메트릭(5분 단위, ApiName별)에도 초기화(`CreateCo
 `az monitor app-insights query`로 `requests`, `dependencies`, `traces`의 건수와 최근 항목을 조회합니다. `-TraceId`를 주면 `invoke` 출력의 `Trace ID`(= App Insights `operation_Id`)로 범위를 좁힙니다.
 
 ```powershell
-.\scripts\Get-AgentTelemetry.ps1 -ResourceGroup rg-foundry-byoaks-krc -AppInsights <app-insights-name> -Minutes 120
-.\scripts\Get-AgentTelemetry.ps1 -ResourceGroup rg-foundry-byoaks-krc -AppInsights <app-insights-name> -Minutes 300 `
+& "$repo\scripts\Get-AgentTelemetry.ps1" -ResourceGroup rg-foundry-byoaks-krc -AppInsights <app-insights-name> -Minutes 120
+& "$repo\scripts\Get-AgentTelemetry.ps1" -ResourceGroup rg-foundry-byoaks-krc -AppInsights <app-insights-name> -Minutes 300 `
     -TraceId <turn1-trace-id>,<turn2-trace-id>
 ```
 
@@ -327,7 +329,7 @@ foundry-user-telemetry         2         2         2       (같음)
 ```powershell
 azd ai agent invoke --new-session "V4 placement test 1. Reply with OK."
 azd ai agent invoke --new-session "V4 placement test 2. Reply with OK."
-.\scripts\Get-SandboxPlacement.ps1 -Kubeconfig .azure\kubeconfig -Namespace <project-namespace>
+& "$repo\scripts\Get-SandboxPlacement.ps1" -Kubeconfig "$repo\.azure\kubeconfig" -Namespace <project-namespace>
 ```
 
 ```text

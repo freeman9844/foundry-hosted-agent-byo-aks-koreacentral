@@ -1,7 +1,7 @@
-$script:GuidPattern = '\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b'
+$script:GuidPattern = '(?<![0-9a-f])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f])'
 $script:JwtPattern = 'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*'
 $script:SecretKeyPattern = '(?<key>AccountKey|SharedAccessKey|SharedAccessSignature|sig)=(?!<)[^;&\s"'']+'
-$script:UpnPattern = '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.onmicrosoft\.com'
+$script:UpnPattern = '[A-Za-z0-9._%+-]+@(?!users\.noreply\.github\.com\b)[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b'
 
 function ConvertTo-RedactedText {
     [CmdletBinding()]
