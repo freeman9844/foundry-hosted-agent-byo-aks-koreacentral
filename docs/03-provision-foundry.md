@@ -1,6 +1,6 @@
 # 03. Foundry 프로비저닝 — `azd provision`으로 AKS 연결하기
 
-> 02에서 만든 AKS를 Foundry 계정의 **agent hosting 대상**으로 지정해 Foundry 계정, 프로젝트, 모델 배포와 지원 리소스를 Korea Central에 만들고, Foundry 확장이 클러스터에 무엇을 설치했는지 확인합니다. 이 모듈이 Korea Central 지원 여부를 판가름하는 **두 번째 게이트**입니다.
+> 02에서 만든 AKS를 Foundry 계정의 **agent hosting 대상**으로 지정해 Foundry 계정, 프로젝트, 모델 배포와 지원 리소스를 Korea Central에 만들고, Foundry 확장이 클러스터에 무엇을 설치했는지 확인합니다. 이 모듈의 `azd provision`이 성공하면 Korea Central에서 BYO AKS를 쓸 수 있다는 것이 확인됩니다.
 >
 > 공식 문서: [Quickstart: Deploy a hosted agent to AKS](https://learn.microsoft.com/en-us/azure/foundry/agents/quickstarts/quickstart-hosted-agent-own-aks), [Hosted agent on your own AKS cluster (preview)](https://learn.microsoft.com/en-us/azure/foundry/agents/concepts/hosted-agent-own-aks)
 
@@ -175,7 +175,7 @@ Foundry deployment complete
 SUCCESS: Your application was provisioned in Azure in 9 minutes 40 seconds.
 ```
 
-**Korea Central에서 BYO AKS 프로비저닝이 성공했습니다(9분 40초).** 리전이나 구독이 preview 대상이 아니었다면 preflight나 ARM 배포 단계에서 오류가 났을 것입니다.
+**Korea Central에서 BYO AKS 프로비저닝이 성공했습니다(9분 40초).** 별도의 preview 등록 없이 진행했습니다.
 
 🟢 **실행**
 

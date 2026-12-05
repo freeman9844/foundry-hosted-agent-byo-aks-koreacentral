@@ -333,6 +333,6 @@ sandbox 노드에는 `agents.ai.azure.com/sandbox-node=true`와 `kubernetes.azur
 | `kubectl`이 브라우저 로그인 창을 띄우거나 `devicecode`를 요구한다 | `kubectl config view --minify` | `kubelogin convert-kubeconfig -l azurecli`를 다시 실행해 Azure CLI 토큰을 쓰게 합니다 |
 | `kubectl`이 다른 클러스터를 가리킨다 | `$env:KUBECONFIG`, `kubectl config current-context` | `$env:KUBECONFIG = "$repo\.azure\kubeconfig"`를 다시 설정합니다 |
 | `Test-AksRequirements.ps1`에서 `NodeImage`가 False | `az aks nodepool show -g rg-foundry-byoaks-krc --cluster-name aks-foundry-byoaks-krc -n sandbox --query nodeImageVersion` | `az aks nodepool upgrade --node-image-only`로 sandbox 풀 노드 이미지를 올립니다 |
-| 스크립트가 VM 크기를 고르지 못한다 | `az vm list-skus -l koreacentral --size Standard_D8as_v5 -o table` | 01장 4)의 quota와 SKU 제한을 다시 확인합니다 |
+| 스크립트가 VM 크기를 고르지 못한다 | `az vm list-skus -l koreacentral --size Standard_D8as_v5 -o table` | 01장 3)의 quota와 SKU 제한을 다시 확인합니다 |
 
 이전 모듈: [01. 사전 준비](./01-prerequisites.md) · 다음 모듈: [03. Foundry 프로비저닝](./03-provision-foundry.md)

@@ -96,7 +96,7 @@ Learn의 [Feature availability and limitations](https://learn.microsoft.com/en-u
 
 - **네트워크는 고객 책임입니다.** 조직 정책으로 PaaS 공용 접근이 막혀 있다면 private endpoint와 사설 DNS를 직접 구성해야 합니다(아래 [트러블슈팅](#트러블슈팅) 3번).
 - **노드 축소는 활성 세션을 끊습니다.** 스냅샷은 일시 중지 시점에만 만들어집니다(트러블슈팅 5번).
-- **모델 추론 위치**는 모델 배포 SKU를 따릅니다. 이 가이드의 `gpt-oss-120b` GlobalStandard는 Korea Central 밖에서 처리될 수 있습니다([01장 5)](01-prerequisites.md#5-결과-판정과-데이터-처리-위치)).
+- **모델 추론 위치**는 모델 배포 SKU를 따릅니다. 이 가이드의 `gpt-oss-120b` GlobalStandard는 Korea Central 밖에서 처리될 수 있습니다([01장 4)](01-prerequisites.md#4-결과-판정과-데이터-처리-위치)).
 
 ### 2) azd down으로 전체 삭제
 
@@ -209,7 +209,7 @@ Remove-Item Env:\KUBECONFIG, Env:\AZD_ALPHA_ENABLE_AGENTS_BYO_AKS -ErrorAction S
 | 5 | sandbox 노드 축소 뒤 기존 세션 ID로 호출하면 계속 `HTTP 503` (`upstream connect error ... remote connection failure`) | 제거된 노드의 세션 Pod는 다른 노드로 재생성되지 않음. 컨트롤러 로그 `GetSandbox ... BackendUnavailable`, `Snapshot ... OwnerLost` | 새 세션(`--new-session`)으로 재시도. 축소 전 cordon/drain 또는 세션 유휴 후 축소 | [05장 V4](05-verify-byo-aks.md#21-축소와-주의사항) |
 | 6 | App Insights `requests`에서 실패한 호출도 `resultCode=0` | 503으로 실패한 호출도 성공 코드로 기록됨 | `resultCode`만 보지 말고 duration·클라이언트 오류를 함께 확인 | [05장 V3](05-verify-byo-aks.md#3-v3-app-insights-트레이스) |
 | 7 | PowerShell에서 `azd ai agent invoke ... \| Select-Object -First N`으로 출력을 줄이면 응답 일부가 보이지 않음 | 파이프라인이 앞부분만 받고 종료되면서 azd 출력이 끊김 | `azd ... *> file`로 파일에 저장한 뒤 확인 | [04장 트러블슈팅](04-deploy-invoke-agent.md#트러블슈팅) |
-| 8 | Windows `az.cmd`에서 `--query`의 JMESPath 인용이 깨짐 | `cmd.exe`를 거치며 따옴표·특수문자가 해석됨 | `-o json \| ConvertFrom-Json`으로 받아 PowerShell에서 필터링 | [01장 4)](01-prerequisites.md#4-권한-quota-리전-가용성-확인) |
+| 8 | Windows `az.cmd`에서 `--query`의 JMESPath 인용이 깨짐 | `cmd.exe`를 거치며 따옴표·특수문자가 해석됨 | `-o json \| ConvertFrom-Json`으로 받아 PowerShell에서 필터링 | [01장 3)](01-prerequisites.md#3-권한-quota-리전-가용성-확인) |
 | 9 | `azd down`이 `409 RequestConflict ... provisioning state is not terminal`로 실패 | 프로젝트·계정 삭제가 비동기로 진행 중 | `provisioningState`가 사라질 때까지 기다린 뒤 `azd down --purge --force` 재실행 | [2)](#2-azd-down으로-전체-삭제) |
 
 이전 모듈: [05. BYO AKS 추가 검증](./05-verify-byo-aks.md) · 다음 모듈: [00. 개요](../README.md)

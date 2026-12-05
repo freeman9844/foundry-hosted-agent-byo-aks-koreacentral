@@ -10,7 +10,7 @@
 이 모듈을 완료하면 다음을 할 수 있습니다.
 
 - `azd`, `azd` 확장, Azure CLI 확장, `kubectl`, `kubelogin`을 이 가이드의 검증 버전 이상으로 맞출 수 있습니다.
-- 설치된 `azure.ai.projects` 확장이 BYO AKS(`agentHosting`) 수정을 포함하는지 CHANGELOG로 확인할 수 있습니다.
+- 설치된 `azure.ai.agents`, `azure.ai.projects` 확장이 BYO AKS 수정이 들어간 최소 버전 이상인지 판정할 수 있습니다.
 - 권한, quota, 모델 SKU, AKS 버전, VM SKU 제한을 Korea Central 기준으로 점검하고 표로 판정할 수 있습니다.
 - `gpt-oss-120b` GlobalStandard 배포가 데이터 처리 위치에 어떤 의미인지 설명할 수 있습니다.
 
@@ -39,10 +39,9 @@
 ## 진행 순서
 
 1. 도구와 확장을 최신으로 올립니다.
-2. 설치된 버전을 확인합니다.
-3. BYO AKS 지원 여부를 확장 CHANGELOG로 확인합니다(첫 번째 게이트).
-4. 권한, quota, 모델, AKS 버전, VM SKU를 확인합니다.
-5. 결과를 표로 판정하고 데이터 처리 위치를 확인합니다.
+2. 설치된 버전이 최소 버전 이상인지 확인합니다.
+3. 권한, quota, 모델, AKS 버전, VM SKU를 확인합니다.
+4. 결과를 표로 판정하고 데이터 처리 위치를 확인합니다.
 
 ### 1) 도구와 확장 업데이트
 
@@ -82,7 +81,7 @@ azd extension upgrade --all
 
 👁️ **설명**
 
-확장이 실제로 올라갔는지 확인합니다. 특히 `azure.ai.agents`와 `azure.ai.projects`가 `Up to date`여야 합니다.
+확장이 실제로 올라갔는지 확인합니다. 특히 `azure.ai.agents`는 1.3.0 이상, `azure.ai.projects`는 1.1.2 이상이고 `Up to date`여야 합니다.
 
 🟢 **실행**
 
@@ -120,38 +119,9 @@ git hash: v0.2.22/f341e3167eb2c077fd95f73b3c454236262299ce
 
 ⚠️ **주의**
 
-처음 확인했을 때는 `azure.ai.agents`가 `1.0.0-beta.22`, `azure.ai.projects`가 `1.0.0-beta.15`였습니다. 이 버전에는 다음 단계에서 확인하는 BYO AKS 수정이 빠져 있으니, beta 버전이 보이면 1)을 다시 실행합니다.
+처음 확인했을 때는 `azure.ai.agents`가 `1.0.0-beta.22`, `azure.ai.projects`가 `1.0.0-beta.15`였습니다. 이 버전에는 BYO AKS 관련 수정이 빠져 있습니다. `azure.ai.projects` 1.1.2(2026-12-03)에 `azd down` 삭제 순서, `hostingPrincipalId`/`workloadPrincipalId` 자동 바인딩, `agentHosting` 매개변수 검증 수정이 들어 있으니, beta 버전이나 1.1.2보다 낮은 버전이 보이면 1)을 다시 실행합니다.
 
-### 3) BYO AKS 지원 여부 확인 (게이트)
-
-👁️ **설명**
-
-설치된 확장이 BYO AKS(`agentHosting`)를 실제로 지원하는지는 도움말만으로는 알기 어렵습니다. 그래서 `Azure/azure-dev` 저장소의 확장 CHANGELOG에서 관련 항목을 찾습니다.
-
-🟢 **실행**
-
-```powershell
-gh api repos/Azure/azure-dev/contents/cli/azd/extensions/azure.ai.projects/CHANGELOG.md `
-  -H "Accept: application/vnd.github.raw" | Select-String 'agentHosting|BYO|AKS'
-```
-
-📋 **예상 출력**
-
-2026-12-05 실제 결과(요약):
-
-| 확장 버전 | 내용 |
-| --- | --- |
-| `azure.ai.projects` 1.1.1 (2026-11-17) | AKS hosting을 쓰지 않으면 Bicep export에서 AKS 전용 리소스를 빼도록 수정 (#10915) |
-| `azure.ai.projects` 1.1.2 (2026-12-03) | BYO AKS `azd down` 삭제 순서 수정 (#11037), `hostingPrincipalId`/`workloadPrincipalId` 자동 바인딩 수정 (#11049), Bicep에 `agentHosting` 매개변수가 없으면 조용히 무시하지 않고 거부 (#11036), BYO AKS preflight 오류 메시지 정리 (#10998) |
-| `azure.ai.agents` 1.2.0 (2026-11-17) | #10915와 같은 수정 |
-
-BYO AKS 관련 수정은 `azure.ai.projects` 1.1.1과 1.1.2에 들어 있고, 설치된 버전은 1.1.2입니다. **게이트 통과**로 판단하고 다음 단계로 진행했습니다.
-
-⚠️ **주의**
-
-이 구독과 리전이 실제로 preview 대상인지는 [03. Foundry 프로비저닝](03-provision-foundry.md)의 `azd provision`에서 최종 확인됩니다(두 번째 게이트).
-
-### 4) 권한, quota, 리전 가용성 확인
+### 3) 권한, quota, 리전 가용성 확인
 
 👁️ **설명**
 
@@ -215,11 +185,11 @@ Standard_D4ds_v5 restrictions=0
 
 quota는 sandbox 풀을 2대로 늘리는 [05장 V4](05-verify-byo-aks.md#4-v4-sandbox-노드-풀-스케일링)까지 고려해 `standardDASv5Family`에 16 vCPU 이상 여유가 있어야 합니다.
 
-### 5) 결과 판정과 데이터 처리 위치
+### 4) 결과 판정과 데이터 처리 위치
 
 👁️ **설명**
 
-4)의 출력을 아래 기준과 비교합니다. 하나라도 실패하면 02로 넘어가지 않습니다.
+3)의 출력을 아래 기준과 비교합니다. 하나라도 실패하면 02로 넘어가지 않습니다.
 
 | 항목 | 필요 조건 | Korea Central 결과 | 판정 |
 | --- | --- | --- | --- |
@@ -232,12 +202,11 @@ quota는 sandbox 풀을 2대로 늘리는 [05장 V4](05-verify-byo-aks.md#4-v4-s
 ⚠️ **주의**
 
 - **데이터 처리 위치:** Korea Central에서 `gpt-oss-120b`는 GlobalStandard와 DeveloperTier로만 제공되고, 리전 내 처리(Standard) SKU는 없습니다. 이 가이드는 샘플 기본값인 **GlobalStandard**를 쓰므로, Foundry 리소스와 AKS가 Korea Central에 있더라도 **모델 추론은 Korea Central 밖에서 처리될 수 있습니다.** 데이터 상주 요구사항이 있다면 리전 내 처리 SKU를 제공하는 모델로 바꿔야 합니다.
-- **Preview 승인:** 샘플 README에는 "BYO AKS preview가 승인된 구독·리전"이 필요하다고 되어 있지만, 공개된 지원 리전 목록은 없습니다. 위 확인을 모두 통과해도 Korea Central 허용 여부는 `azd provision`을 실행해야 알 수 있습니다.
+- **Preview 범위:** BYO AKS는 public preview이며, Learn의 [사전 요구사항 문서](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/hosted-agent-own-aks-prerequisites)(2026-12-03 갱신)에는 구독 승인이나 별도 등록 절차가 없습니다. 이번 검증도 별도 등록 없이 Korea Central에서 성공했습니다. 샘플 README에 남아 있는 "preview가 승인된 구독·리전" 문구는 이전 단계의 안내로 보입니다. 다만 Learn에 지원 리전 목록이 따로 나와 있지 않으므로, 다른 리전은 03장의 `azd provision` 결과로 확인합니다.
 
 ## 완료 체크포인트
 
 - `azd extension list`에서 `azure.ai.agents` 1.3.0 이상, `azure.ai.projects` 1.1.2 이상이 `Up to date`로 보인다.
-- `azure.ai.projects` CHANGELOG에서 BYO AKS 관련 수정(#11037, #11049, #11036)을 확인했다.
 - 구독 또는 상위 범위에서 Owner(또는 User Access Administrator + Contributor)를 확인했다.
 - Korea Central에서 DASv5, DDSv5 quota 여유와 `gpt-oss-120b` GlobalStandard 제공을 확인했다.
 - 모델 추론이 Korea Central 밖에서 처리될 수 있다는 점을 설명할 수 있다.

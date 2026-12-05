@@ -92,7 +92,7 @@ flowchart LR
 | Windows + PowerShell 7 | 문서의 모든 명령은 PowerShell 7 기준입니다. 새 창에서 다시 시작할 때는 각 모듈의 "0. 새 셸에서 상태 복구"를 실행합니다 |
 | 실습 전용 구독과 **Owner** 권한 | 역할 할당과 identity 생성이 필요합니다. Owner 대신 User Access Administrator + Contributor도 됩니다 |
 | Korea Central quota | `Standard_D4ds_v5` ×1(4 vCPU), `Standard_D8as_v5` ×1\~2(8\~16 vCPU). V4에서 sandbox 노드를 2대로 늘립니다 |
-| BYO AKS preview 허용 | 공개된 지원 리전 목록이 없어서, 최종 확인은 03장의 `azd provision`에서 이루어집니다 |
+| BYO AKS public preview | 별도 등록 절차는 없습니다. 다만 공개된 지원 리전 목록이 없어서, Korea Central 외 리전은 03장의 `azd provision` 결과로 확인합니다 |
 | 도구 | Azure CLI(`aks-preview`, `application-insights` 확장), azd(`azure.ai.agents`, `azure.ai.projects` 확장), `kubectl`, `kubelogin`, `git`, Pester 5 이상. 버전은 01장에서 맞춥니다 |
 | 로그인 | `az login`과 `azd auth login`을 같은 계정으로 마칩니다 |
 
@@ -105,7 +105,7 @@ flowchart LR
 | # | 모듈 | 한 줄 설명 |
 |---|------|------------|
 | 00 | [개요](README.md) | 아키텍처, 검증 결과, 비용, 진행 방식을 확인합니다. |
-| 01 | [사전 준비](docs/01-prerequisites.md) | 도구·확장 버전, BYO AKS 지원 여부, 권한·quota·리전 가용성을 판정합니다. |
+| 01 | [사전 준비](docs/01-prerequisites.md) | 도구·확장 최소 버전, 권한·quota·리전 가용성을 판정합니다. |
 | 02 | [AKS 프로비저닝](docs/02-provision-aks.md) | 샘플 스크립트로 Kata sandbox 풀이 있는 AKS를 만들고 요구사항을 검사합니다. |
 | 03 | [Foundry 프로비저닝](docs/03-provision-foundry.md) | `azd provision`으로 Foundry 계정을 AKS에 연결하고 생긴 리소스를 확인합니다. |
 | 04 | [에이전트 배포와 호출](docs/04-deploy-invoke-agent.md) | `azd deploy`, 모델 권한, `doctor`, 멀티턴 호출, 로그를 확인합니다. |
