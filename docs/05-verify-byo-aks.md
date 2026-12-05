@@ -367,3 +367,7 @@ Operation=Snapshot Outcome=OwnerLostRecorded FailureReason=OwnerLost ... NodeNam
 - sandbox 풀 축소 전 노드를 cordon/drain하거나 세션이 유휴 상태가 된 뒤 축소합니다.
 - 클라이언트는 503을 받으면 `--new-session`(새 세션)으로 재시도하도록 만듭니다.
 - 이 축소 테스트는 스냅샷 Storage가 아직 초기화되지 않은 상태(V2의 private endpoint 추가 전)에서 진행했습니다. 스냅샷은 일시 중지 시점에만 만들어지므로, 스냅샷이 동작하더라도 한 번도 일시 중지되지 않은 활성 세션은 노드와 함께 상태를 잃을 것으로 보입니다. 이 경우는 따로 검증하지 않았습니다.
+
+## 다음 단계
+
+실습 중 겪은 문제와 해결, BYO AKS 제약, 리소스 정리는 [06. 트러블슈팅과 정리](06-troubleshooting-cleanup.md)에 있습니다.

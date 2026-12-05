@@ -16,7 +16,7 @@
 - 리소스 그룹: `rg-foundry-byoaks-krc` / AKS: `aks-foundry-byoaks-krc` / azd 환경: `byoaks-krc` / Kubernetes: `1.36.3`
 - 샘플 클론 위치: `work\sample` (gitignore 대상, 커밋 `7f7e4c3`로 checkout). 샘플은 이 저장소에 복사하지 않는다.
 - 모델: `gpt-oss-120b` GlobalStandard(샘플 기본값). 추론이 Korea Central 밖에서 처리될 수 있다는 점을 가이드에 명시한다.
-- 원본 로그 위치: `$LogDir = "C:\Users\jungwoonlee\.copilot\session-state\62aaa3ee-c500-4c6b-a087-48a81da62df3\files\logs"`. 명령 출력은 `| Tee-Object -FilePath "$LogDir\<task>-<step>.log"`로 저장한다.
+- 원본 로그 위치: `$LogDir = "<session-folder>\files\logs"` (세션 작업 폴더, 커밋하지 않음). 명령 출력은 `| Tee-Object -FilePath "$LogDir\<task>-<step>.log"`로 저장한다.
 - 문서에 싣는 출력은 반드시 `ConvertTo-RedactedText`(Task 1)를 거친다. 커밋 전에는 `Find-SensitiveText`로 검사해 결과가 0건이어야 한다. 테스트 코드와 픽스처에도 실제 ID를 쓰지 않고 더미 GUID만 쓴다.
 - 자리표시자: `<subscription-id>`, `<tenant-id>`, `<user-upn>`, `<principal-id>`, `<guid>`, `<token>`, `<redacted>`
 - 문서는 한국어로 쓰고, 제품명·명령어·코드는 원문을 유지한다. 단계 형식은 목적 1\~2줄 → 명령 → 실제 출력 → 확인한 내용 → 다음 단계 순서이며, 해당 Learn 문서 링크를 단다.
