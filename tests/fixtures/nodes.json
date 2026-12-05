@@ -1,0 +1,22 @@
+{
+  "items": [
+    {
+      "metadata": {
+        "name": "aks-sandbox-0",
+        "labels": {
+          "agents.ai.azure.com/sandbox-node": "true",
+          "kubernetes.azure.com/kata-vm-isolation": "true",
+          "kubernetes.azure.com/agentpool": "sandbox"
+        }
+      }
+    },
+    {
+      "metadata": {
+        "name": "aks-system-0",
+        "labels": {
+          "kubernetes.azure.com/agentpool": "nodepool1"
+        }
+      }
+    }
+  ]
+}

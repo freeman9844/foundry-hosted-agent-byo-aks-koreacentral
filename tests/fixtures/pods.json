@@ -1,0 +1,24 @@
+{
+  "items": [
+    {
+      "metadata": { "name": "agent-ok", "namespace": "proj-ns" },
+      "spec": { "nodeName": "aks-sandbox-0", "runtimeClassName": "kata-vm-isolation" },
+      "status": { "phase": "Running" }
+    },
+    {
+      "metadata": { "name": "agent-on-system", "namespace": "proj-ns" },
+      "spec": { "nodeName": "aks-system-0", "runtimeClassName": "kata-vm-isolation" },
+      "status": { "phase": "Running" }
+    },
+    {
+      "metadata": { "name": "agent-runc", "namespace": "proj-ns" },
+      "spec": { "nodeName": "aks-sandbox-0" },
+      "status": { "phase": "Running" }
+    },
+    {
+      "metadata": { "name": "foundry-controller-0", "namespace": "foundry-system" },
+      "spec": { "nodeName": "aks-sandbox-0" },
+      "status": { "phase": "Running" }
+    }
+  ]
+}
