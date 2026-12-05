@@ -82,33 +82,60 @@ kubectl get pods -n <project-namespace>
 
 ### 1) V1. Kata VM 격리 배치
 
-#### 확인 도구: `Get-SandboxPlacement.ps1`
+#### 세션 Pod의 노드와 RuntimeClass
 
 👁️ **설명**
 
-`kubectl get pods -A -o json`과 `kubectl get nodes -o json`을 합쳐 Pod마다 아래 3가지를 판정하는 스크립트를 만들었습니다(`scripts/lib/SandboxPlacement.psm1`, Pester 테스트 5개). 아직 노드에 배정되지 않은 Pending Pod는 `Pass=False`로 표시합니다.
-
-- `NodeIsSandbox`: 노드에 `agents.ai.azure.com/sandbox-node=true` 레이블이 있는가
-- `NodeIsKata`: 노드에 `kubernetes.azure.com/kata-vm-isolation=true`(또는 `kata-mshv-vm-isolation=true`) 레이블이 있는가
-- `Pass`: 위 2개가 모두 참이고, Pod의 `runtimeClassName`에 `kata`가 들어 있는가
+에이전트 세션 Pod(`sbx-*`)가 어느 노드에서 어떤 RuntimeClass로 실행되는지 확인합니다. RuntimeClass가 `kata-vm-isolation`이면 Kata VM 격리(Pod Sandboxing)로 실행된다는 뜻입니다.
 
 🟢 **실행**
 
 ```powershell
 $env:KUBECONFIG = "$repo\.azure\kubeconfig"
-& "$repo\scripts\Get-SandboxPlacement.ps1" -Kubeconfig "$repo\.azure\kubeconfig" -Namespace <project-namespace>
+kubectl get pods -n <project-namespace> -o 'custom-columns=NAME:.metadata.name,STATUS:.status.phase,NODE:.spec.nodeName,RUNTIMECLASS:.spec.runtimeClassName'
 ```
 
 📋 **예상 출력**
 
+당시에는 같은 값을 `kubectl get pods -o json`으로 확인했습니다. 아래는 그 값을 이 명령의 출력 형식으로 옮긴 것입니다.
+
 ```text
-Pod                       RuntimeClass        NodeIsSandbox NodeIsKata Pass
-foundry-project-2e27db61… (없음)              True          True       False
-sbx-13d4400dc34c45fc96cc… kata-vm-isolation   True          True       True
+NAME                                                              STATUS    NODE                              RUNTIMECLASS
+foundry-project-2e27db61126e2c81aba6f11d-6bf5fac70dc1-758f4k9wf   Running   aks-sandbox-21153894-vmss000000   <none>
+sbx-13d4400dc34c45fc96cc48754e-43a2512049e5292594fd7994ba8hzwbg   Running   aks-sandbox-21153894-vmss000000   kata-vm-isolation
 ```
 
-- `sbx-*` Pod가 **에이전트 세션 Pod**입니다(컨테이너 3개: `foundry-sandbox-agent`, `sandbox-ingress`, `agent`). `runtimeClassName: kata-vm-isolation`으로 sandbox 노드에서 실행되므로 **Pass**입니다.
-- `foundry-project-*` Pod는 프로젝트 단위 텔레메트리 collector입니다. 에이전트 코드를 실행하지 않으므로 runc로 실행되는 것이 정상이고, 스크립트에서는 `Pass=False`로 나오지만 판정 대상이 아닙니다. `foundry-system`의 Pod 16개도 모두 runc입니다.
+- `sbx-*` Pod가 **에이전트 세션 Pod**입니다(컨테이너 3개: `foundry-sandbox-agent`, `sandbox-ingress`, `agent`). RuntimeClass가 `kata-vm-isolation`입니다.
+- `foundry-project-*` Pod는 프로젝트 단위 텔레메트리 collector입니다. 에이전트 코드를 실행하지 않으므로 RuntimeClass가 없는(`<none>`, 기본 runc) 것이 정상이고 판정 대상이 아닙니다. `foundry-system`의 Pod 16개도 모두 runc입니다.
+- `NODE`가 `<none>`이면 아직 노드에 배정되지 않은 Pending 상태입니다.
+
+#### 노드 레이블 확인
+
+👁️ **설명**
+
+위에서 본 `NODE`가 sandbox 노드이면서 Kata 노드인지 레이블로 확인합니다.
+
+🟢 **실행**
+
+```powershell
+kubectl get nodes -L agents.ai.azure.com/sandbox-node,kubernetes.azure.com/kata-vm-isolation,kubernetes.azure.com/agentpool
+```
+
+📋 **예상 출력**
+
+당시 `kubectl get nodes -o json` 값을 옮긴 것입니다(`AGE`, `VERSION` 열 생략).
+
+```text
+NAME                                STATUS   ROLES    SANDBOX-NODE   KATA-VM-ISOLATION   AGENTPOOL
+aks-nodepool1-11184876-vmss000000   Ready    <none>                                      nodepool1
+aks-sandbox-21153894-vmss000000     Ready    <none>   true           true                sandbox
+```
+
+세션 Pod 판정 기준은 다음 3가지이며, `sbx-*` Pod는 모두 만족했습니다.
+
+- Pod의 `RUNTIMECLASS`가 `kata-vm-isolation`이다.
+- 그 Pod의 `NODE`가 `SANDBOX-NODE=true`이다(`agents.ai.azure.com/sandbox-node`).
+- 그 Pod의 `NODE`가 `KATA-VM-ISOLATION=true`이다(`kubernetes.azure.com/kata-vm-isolation`. 클러스터에 따라 `kubernetes.azure.com/kata-mshv-vm-isolation`일 수 있습니다).
 
 #### 스케줄링 조건과 RuntimeClass
 
@@ -522,17 +549,22 @@ foundry-user-telemetry         2         2         2       (같음)
 ```powershell
 azd ai agent invoke --new-session "V4 placement test 1. Reply with OK."
 azd ai agent invoke --new-session "V4 placement test 2. Reply with OK."
-& "$repo\scripts\Get-SandboxPlacement.ps1" -Kubeconfig "$repo\.azure\kubeconfig" -Namespace <project-namespace>
+kubectl get pods -n <project-namespace> -o 'custom-columns=NAME:.metadata.name,STATUS:.status.phase,NODE:.spec.nodeName,RUNTIMECLASS:.spec.runtimeClassName'
 ```
 
 📋 **예상 출력**
 
+당시 `kubectl get pods -o wide`와 Pod JSON으로 확인한 값을 이 명령의 출력 형식으로 옮긴 것입니다.
+
 ```text
-Pod                       Node                              RuntimeClass       Pass
-sbx-13d4400dc34c45fc96cc  aks-sandbox-21153894-vmss000000   kata-vm-isolation  True   # V1 세션
-sbx-36b54755e70d4710b90b  aks-sandbox-21153894-vmss000001   kata-vm-isolation  True   # 새 세션 1
-sbx-5e77db01b127435aa002  aks-sandbox-21153894-vmss000001   kata-vm-isolation  True   # 새 세션 2
+NAME                                                              STATUS    NODE                              RUNTIMECLASS
+foundry-project-2e27db61126e2c81aba6f11d-6bf5fac70dc1-758f4k9wf   Running   aks-sandbox-21153894-vmss000000   <none>
+sbx-13d4400dc34c45fc96cc48754e-43a2512049e5292594fd7994ba8hzwbg   Running   aks-sandbox-21153894-vmss000000   kata-vm-isolation
+sbx-36b54755e70d4710b90b4ae7e9-0b5fd9e9da8eef5a3e831edcd6chvfcx   Running   aks-sandbox-21153894-vmss000001   kata-vm-isolation
+sbx-5e77db01b127435aa002a159dd-1de2a1ac858de466352d1f9061a82s7j   Running   aks-sandbox-21153894-vmss000001   kata-vm-isolation
 ```
+
+`sbx-13d4…`는 V1 세션이고, `sbx-36b5…`와 `sbx-5e77…`가 새 세션 2개입니다. `vmss000001`이 새로 늘어난 노드이며, 레이블은 바로 위 1→2 확장의 `kubectl get nodes` 출력에서 확인했습니다.
 
 이번 관찰에서는 새 세션 2개가 모두 새 노드에 배치되었습니다(덜 사용된 노드를 고르는 기본 스케줄러 동작으로 보이며, 배치를 보장하는 것은 아닙니다). 두 세션 모두 후속 호출에 `OK`로 응답했습니다(warm, 약 3초).
 
@@ -589,7 +621,7 @@ Operation=Snapshot Outcome=OwnerLostRecorded FailureReason=OwnerLost ... NodeNam
 
 | 증상 | 확인 명령 | 조치 |
 | --- | --- | --- |
-| `Get-SandboxPlacement.ps1`에서 `sbx-*` Pod가 `Pass=False` | `kubectl get pod <sbx-pod> -n <project-namespace> -o wide` | Pending이면 노드 배정을 기다립니다. sandbox 노드 레이블은 [02장 6)](02-provision-aks.md#6-sandbox-노드-레이블과-runtimeclass-확인)에서 확인합니다 |
+| `sbx-*` Pod의 `NODE`가 `<none>`이거나 `RUNTIMECLASS`가 `kata-vm-isolation`이 아니다 | `kubectl get pod <sbx-pod> -n <project-namespace> -o wide` | Pending이면 노드 배정을 기다립니다. sandbox 노드 레이블은 [02장 6)](02-provision-aks.md#6-sandbox-노드-레이블과-runtimeclass-확인)에서 확인합니다 |
 | 컨트롤러 로그에 `InitializeSnapshotStorage Outcome=Degraded`가 5분마다 반복 | `az storage account show -g rg-foundry-byoaks-krc -n <storage-account> --query publicNetworkAccess` | `Disabled`면 2)의 Blob private endpoint와 사설 DNS 영역을 추가합니다 |
 | 클러스터에서 Blob이 `HTTP 403` | 2)의 `netcheck` | 공용 IP로 해석되면 사설 DNS 영역의 VNet 연결과 DNS zone group을 확인합니다 |
 | 내 PC에서 `az storage blob list`가 실패 | `Get-SessionSnapshot.ps1` 경고 메시지 | 정상입니다. 공용 접근이 막혀 있으니 로그와 메트릭으로 확인합니다 |

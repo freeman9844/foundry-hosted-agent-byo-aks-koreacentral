@@ -186,7 +186,7 @@ Set-Location "$repo\work\sample"; azd env select byoaks-krc
 | 파일 | 용도 |
 | --- | --- |
 | `scripts/Test-AksRequirements.ps1` | AKS 클러스터가 BYO AKS 요구사항(버전, SKU, 네트워크, OIDC·Workload Identity, Kata sandbox 풀, 노드 이미지)을 만족하는지 검사(02장) |
-| `scripts/Get-SandboxPlacement.ps1` | Pod별 노드·RuntimeClass를 확인해 Kata sandbox 배치 여부 판정(V1·V4) |
+| `scripts/Get-SandboxPlacement.ps1` | (선택) 05장 V1·V4에서 `kubectl`로 하나씩 확인하는 Pod별 노드·RuntimeClass·노드 레이블 판정을 한 번에 수행 |
 | `scripts/Get-SessionSnapshot.ps1` | 스냅샷 이벤트 로그, Blob 트랜잭션 메트릭, (가능하면) Blob 목록 조회(V2) |
 | `scripts/Get-AgentTelemetry.ps1` | App Insights의 requests·dependencies·traces 조회(V3) |
 | `scripts/lib/*.psm1` | 위 스크립트의 판정 로직(`AksRequirements`, `SandboxPlacement`, `SnapshotBlob`)과 문서 민감정보 검사(`Redaction`) |
