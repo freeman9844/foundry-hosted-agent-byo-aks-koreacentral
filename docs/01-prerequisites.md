@@ -62,9 +62,12 @@ BYO AKS는 preview 기능이라 `azd`와 확장 버전 차이가 그대로 동�
 🟢 **실행**
 
 ```powershell
+# azd를 최신 버전으로 업데이트
 winget upgrade --id Microsoft.Azd --silent --accept-package-agreements --accept-source-agreements
+# Kata 런타임 등 AKS preview 옵션과 App Insights 조회 명령을 쓰기 위한 az 확장
 az extension add --name aks-preview --upgrade --only-show-errors
 az extension add --name application-insights --upgrade --only-show-errors
+# 호스티드 에이전트 배포용 azd Foundry 확장을 설치하고 모든 확장을 최신으로 맞춤
 azd extension install microsoft.foundry --source azd
 azd extension upgrade --all
 ```
@@ -86,9 +89,12 @@ azd extension upgrade --all
 🟢 **실행**
 
 ```powershell
+# azd 본체와 설치된 azd 확장 버전
 azd version
 azd extension list
+# az CLI 확장 버전(aks-preview, application-insights)
 az extension list -o table
+# kubectl 클라이언트와 Entra ID 인증용 kubelogin 버전
 kubectl version --client
 kubelogin --version
 ```
@@ -130,27 +136,28 @@ AKS와 Foundry를 만들고 역할을 할당할 수 있는지, Korea Central에 
 🟢 **실행**
 
 ```powershell
+# 현재 로그인한 계정과 구독 정보를 변수에 저장
 $acct = az account show -o json | ConvertFrom-Json
 
-# 1) 권한: 구독 범위 + 상속된 역할
+# 1) 권한: 구독 범위 + 상속된 역할(Owner 또는 Contributor + User Access Administrator 필요)
 az role assignment list --scope "/subscriptions/$($acct.id)" --include-inherited --assignee $acct.user.name -o json |
   ConvertFrom-Json | ForEach-Object { "{0} @ {1}" -f $_.roleDefinitionName, $_.scope }
 
-# 2) quota: AKS 노드에 쓰는 VM 패밀리
+# 2) quota: AKS 노드에 쓰는 VM 패밀리(사용량/한도, vCPU 기준)
 az vm list-usage -l koreacentral -o json | ConvertFrom-Json |
   Where-Object { $_.name.value -in 'standardDASv5Family','standardDDSv5Family','cores' } |
   ForEach-Object { "{0}: {1}/{2}" -f $_.name.value, $_.currentValue, $_.limit }
 
-# 3) 모델: gpt-oss-120b 제공 SKU
+# 3) 모델: gpt-oss-120b 제공 SKU(GlobalStandard가 있어야 함)
 az cognitiveservices model list -l koreacentral -o json | ConvertFrom-Json |
   Where-Object { $_.model.name -eq 'gpt-oss-120b' } |
   ForEach-Object { "{0} v{1} kind={2} skus={3}" -f $_.model.name, $_.model.version, $_.kind, ($_.model.skus.name -join ',') }
 
-# 4) AKS 버전
+# 4) AKS 버전: 마이너 버전별 패치 목록(1.31 이상 필요)
 (az aks get-versions -l koreacentral -o json | ConvertFrom-Json).values |
   ForEach-Object { "{0} patches={1}" -f $_.version, ($_.patchVersions.PSObject.Properties.Name -join ',') }
 
-# 5) VM SKU 제한
+# 5) VM SKU 제한: restrictions=0이면 이 리전에서 제한 없이 사용 가능
 foreach ($size in 'Standard_D8as_v5','Standard_D4ds_v5') {
   az vm list-skus -l koreacentral --size $size -o json | ConvertFrom-Json |
     ForEach-Object { "{0} restrictions={1}" -f $_.name, $_.restrictions.Count }

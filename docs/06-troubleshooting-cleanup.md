@@ -55,10 +55,12 @@
 🟢 **실행**
 
 ```powershell
+# 저장소 루트를 $repo에 저장하고 실습용 kubeconfig와 BYO AKS preview 기능을 다시 설정
 Set-Location <이 저장소를 클론한 경로>
 $repo = (Get-Location).Path
 $env:KUBECONFIG = "$repo\.azure\kubeconfig"
 $env:AZD_ALPHA_ENABLE_AGENTS_BYO_AKS = 'true'
+# 샘플 폴더에서 실습용 azd 환경을 선택하고 연결된 AKS ID로 환경을 확인
 Set-Location "$repo\work\sample"
 azd env select byoaks-krc
 azd env get-value AKS_RESOURCE_ID
@@ -111,8 +113,10 @@ Learn의 [Feature availability and limitations](https://learn.microsoft.com/en-u
 🟢 **실행**
 
 ```powershell
+# BYO AKS preview 기능을 켠 상태에서 azure.yaml이 있는 샘플 폴더로 이동
 $env:AZD_ALPHA_ENABLE_AGENTS_BYO_AKS = 'true'
 Set-Location "$repo\work\sample"
+# azd가 만든 리소스를 확인 없이 삭제하고, Foundry 계정은 soft-delete 없이 즉시 제거(--purge)
 azd down --purge --force
 ```
 
@@ -135,6 +139,7 @@ SUCCESS: Your application was removed from Azure in 8 minutes 14 seconds.
 🟢 **실행**
 
 ```powershell
+# 리소스 그룹이 아직 남아 있을 때만 그룹째 삭제(AKS 등 azd 밖에서 만든 리소스 포함)
 if ((az group exists -n rg-foundry-byoaks-krc) -eq 'true') { az group delete -n rg-foundry-byoaks-krc --yes }
 ```
 
@@ -151,8 +156,11 @@ if ((az group exists -n rg-foundry-byoaks-krc) -eq 'true') { az group delete -n 
 🟢 **실행**
 
 ```powershell
+# 실습 리소스 그룹이 남아 있는지(false가 정상)
 az group exists -n rg-foundry-byoaks-krc
+# AKS가 자동으로 만든 노드 리소스 그룹(MC_*)이 남아 있는지(0이 정상)
 @(az group list -o json | ConvertFrom-Json | Where-Object name -like 'MC_rg-foundry-byoaks-krc*').Count
+# soft-delete 상태로 남은 Foundry 계정이 있는지(0이 정상)
 @(az cognitiveservices account list-deleted -o json | ConvertFrom-Json | Where-Object name -eq '<foundry-account>').Count
 ```
 
@@ -175,9 +183,11 @@ kubeconfig에는 클러스터 접속 정보가, `work\sample`에는 azd 환경 �
 🟢 **실행**
 
 ```powershell
+# 저장소 루트로 돌아와 실습 kubeconfig와 클론한 샘플 폴더 삭제
 Set-Location $repo
 Remove-Item "$repo\.azure\kubeconfig" -ErrorAction SilentlyContinue
 Remove-Item "$repo\work\sample" -Recurse -Force -ErrorAction SilentlyContinue
+# 이 셸에 설정한 실습용 환경 변수 제거
 Remove-Item Env:\KUBECONFIG, Env:\AZD_ALPHA_ENABLE_AGENTS_BYO_AKS -ErrorAction SilentlyContinue
 ```
 

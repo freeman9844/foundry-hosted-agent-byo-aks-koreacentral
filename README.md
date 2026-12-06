@@ -117,8 +117,11 @@ flowchart LR
 02장 이후 새 PowerShell 창에서 다시 들어올 때의 최소 시작점은 아래와 같습니다. 자세한 명령은 각 모듈의 "0. 새 셸에서 상태 복구"에 있습니다.
 
 ```powershell
+# 저장소 루트로 이동해 이후 명령의 기준 경로를 $repo에 저장
 Set-Location <이 저장소를 클론한 경로>; $repo = (Get-Location).Path
+# 이 실습 전용 kubeconfig를 쓰고, azd의 BYO AKS preview 기능을 켬
 $env:KUBECONFIG = "$repo\.azure\kubeconfig"; $env:AZD_ALPHA_ENABLE_AGENTS_BYO_AKS = 'true'
+# azure.yaml이 있는 샘플 폴더로 이동해 실습용 azd 환경 선택
 Set-Location "$repo\work\sample"; azd env select byoaks-krc
 ```
 
@@ -197,6 +200,7 @@ Set-Location "$repo\work\sample"; azd env select byoaks-krc
 판정 로직과 문서 형식은 Pester로 테스트합니다.
 
 ```powershell
+# 문서 형식과 도우미 스크립트 단위 테스트를 상세 출력으로 실행
 Invoke-Pester tests -Output Detailed
 ```
 

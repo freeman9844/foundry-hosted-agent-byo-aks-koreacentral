@@ -58,8 +58,10 @@
 🟢 **실행**
 
 ```powershell
+# 저장소 루트로 이동하고 이후 명령의 기준 경로를 $repo에 저장
 Set-Location <이 저장소를 클론한 경로>
 $repo   = (Get-Location).Path
+# 2)에서 정한 공통 변수 복구(구독 ID, 리전, 리소스 이름, 버전, VM 크기)
 $sub    = az account show --query id -o tsv
 $loc    = 'koreacentral'
 $rg     = 'rg-foundry-byoaks-krc'
@@ -67,6 +69,7 @@ $aks    = 'aks-foundry-byoaks-krc'
 $k8sVer = '1.36.3'
 $sysVm  = 'Standard_D4ds_v5'
 $sbxVm  = 'Standard_D8as_v5'
+# 6)에서 만든 전용 kubeconfig가 있으면 이 창의 kubectl이 쓰도록 지정
 if (Test-Path "$repo\.azure\kubeconfig") { $env:KUBECONFIG = "$repo\.azure\kubeconfig" }
 ```
 
@@ -85,9 +88,13 @@ if (Test-Path "$repo\.azure\kubeconfig") { $env:KUBECONFIG = "$repo\.azure\kubec
 🟢 **실행**
 
 ```powershell
+# 현재 위치(저장소 루트)를 이후 모듈의 기준 경로로 저장
 $repo = (Get-Location).Path
+# 공식 샘플을 git 제외 폴더인 work\sample에 클론
 git clone https://github.com/Azure-Samples/foundry-hosted-agents-on-your-aks work\sample
+# 가이드 검증에 쓴 커밋으로 고정해 샘플 변경의 영향을 차단
 git -C work\sample checkout 7f7e4c3
+# 체크아웃된 커밋이 7f7e4c3인지 확인
 git -C work\sample log --oneline -1
 ```
 
@@ -120,10 +127,13 @@ git -C work\sample log --oneline -1
 🟢 **실행**
 
 ```powershell
+# 현재 로그인한 구독 ID를 변수에 저장
 $sub    = az account show --query id -o tsv
+# 리전과 리소스 그룹·클러스터 이름
 $loc    = 'koreacentral'
 $rg     = 'rg-foundry-byoaks-krc'
 $aks    = 'aks-foundry-byoaks-krc'
+# Kubernetes 버전(1.31 이상)과 System/sandbox 풀 VM 크기
 $k8sVer = '1.36.3'
 $sysVm  = 'Standard_D4ds_v5'
 $sbxVm  = 'Standard_D8as_v5'
@@ -134,8 +144,10 @@ $sbxVm  = 'Standard_D8as_v5'
 정한 Kubernetes 버전을 Korea Central에서 지원하는지 확인합니다.
 
 ```powershell
+# 리전에서 지원하는 모든 패치 버전(예: 1.36.3)을 목록으로 추출
 $versions = (az aks get-versions -l $loc -o json | ConvertFrom-Json).values |
   ForEach-Object { $_.patchVersions.PSObject.Properties.Name }
+# 정한 버전이 목록에 있으면 True
 $versions -contains $k8sVer
 ```
 
@@ -151,6 +163,7 @@ True
 두 VM 크기에 리전 제한이 없는지 확인합니다.
 
 ```powershell
+# System/sandbox 풀 VM 크기의 가용 영역과 리전 제한(Restrictions) 조회
 az vm list-skus -l $loc --resource-type virtualMachines --size $sysVm -o table
 az vm list-skus -l $loc --resource-type virtualMachines --size $sbxVm -o table
 ```
@@ -194,8 +207,11 @@ ACR 생성, NSG 규칙 변경, ACR 이미지 admission 정책은 이 단계에�
 🟢 **실행**
 
 ```powershell
+# Korea Central에 실습용 리소스 그룹 생성
 az group create -n $rg -l $loc -o table
 
+# 요구사항(CNI Overlay, network policy, OIDC·Workload Identity 등)을 갖춘 클러스터 생성
+# System 풀 1대로 시작하며 완료까지 약 5분 소요, --output none으로 결과 JSON 생략
 az aks create --subscription $sub -g $rg -n $aks --location $loc `
   --kubernetes-version $k8sVer --node-vm-size $sysVm --node-count 1 `
   --network-plugin azure --network-plugin-mode overlay --network-policy azure `
@@ -222,7 +238,9 @@ Korea Central에서 `az aks create`가 끝나기까지 **5분 23초**가 걸렸�
 클러스터 설정이 의도대로 들어갔는지 확인합니다. Windows의 `az.cmd`는 `{}`가 들어간 `--query`를 제대로 넘기지 못하므로 JSON을 받아 PowerShell에서 필드를 고릅니다.
 
 ```powershell
+# 클러스터 정보를 JSON으로 받아 PowerShell 객체로 변환
 $c = az aks show -g $rg -n $aks -o json | ConvertFrom-Json
+# 요구사항과 관련된 필드만 골라 한눈에 출력
 [pscustomobject]@{
   Name       = $c.name
   Location   = $c.location
@@ -272,11 +290,14 @@ Foundry는 세션 Pod를 Kata VM 격리 노드에만 올립니다. 그래서 san
 🟢 **실행**
 
 ```powershell
+# Azure Linux + Kata VM 격리 런타임의 sandbox User 풀 추가(약 2분)
+# Foundry가 sandbox 노드를 찾는 레이블을 붙이고 노드 SSH는 비활성
 az aks nodepool add -g $rg --cluster-name $aks -n sandbox --mode User `
   --node-vm-size $sbxVm --node-count 1 --os-sku AzureLinux `
   --workload-runtime KataVmIsolation `
   --labels agents.ai.azure.com/sandbox-node=true `
   --ssh-access disabled --output none
+# System 풀과 sandbox 풀이 모두 Succeeded인지 목록으로 확인
 az aks nodepool list -g $rg --cluster-name $aks -o table
 ```
 
@@ -300,7 +321,9 @@ sandbox 풀 추가에는 **1분 46초**가 걸렸습니다. 클러스터 생성�
 sandbox 풀의 런타임, 레이블, 노드 이미지를 확인합니다.
 
 ```powershell
+# sandbox 풀 정보를 JSON으로 받아 PowerShell 객체로 변환
 $p = az aks nodepool show -g $rg --cluster-name $aks -n sandbox -o json | ConvertFrom-Json
+# 모드, OS, 런타임, 레이블, SSH, 노드 이미지 등 요구사항 관련 필드 출력
 [pscustomobject]@{
   Mode            = $p.mode
   OsSku           = $p.osSku
@@ -350,6 +373,8 @@ State           : Succeeded
 🟢 **실행**
 
 ```powershell
+# 읽기 전용 검사 스크립트로 BYO AKS 요구사항 11개를 항목별 판정
+# 실패 항목이 하나라도 있으면 exit code 1 반환
 & "$repo\scripts\Test-AksRequirements.ps1" -ResourceGroup rg-foundry-byoaks-krc -Name aks-foundry-byoaks-krc
 ```
 
@@ -388,8 +413,11 @@ All BYO AKS requirement checks passed.
 🟢 **실행**
 
 ```powershell
+# 역할 할당 범위로 쓸 클러스터 리소스 ID 조회
 $aksId = az aks show -g rg-foundry-byoaks-krc -n aks-foundry-byoaks-krc --query id -o tsv
+# 로그인한 사용자의 Entra 개체 ID 조회
 $me    = az ad signed-in-user show --query id -o tsv
+# Azure RBAC 클러스터라 Owner라도 데이터 평면 역할이 필요하므로 클러스터 범위로 할당
 az role assignment create --assignee-object-id $me --assignee-principal-type User `
   --role "Azure Kubernetes Service RBAC Cluster Admin" --scope $aksId
 ```
@@ -399,9 +427,13 @@ az role assignment create --assignee-object-id $me --assignee-principal-type Use
 kubeconfig는 이 저장소의 `.azure\kubeconfig`(git에서 제외)에 따로 저장해 기본 `~\.kube\config`를 건드리지 않습니다.
 
 ```powershell
+# 클러스터 자격 증명을 기본 ~\.kube\config 대신 저장소 전용 파일에 저장
 az aks get-credentials -g rg-foundry-byoaks-krc -n aks-foundry-byoaks-krc --file "$repo\.azure\kubeconfig" --overwrite-existing
+# 현재 PowerShell 세션의 kubectl이 전용 kubeconfig를 쓰도록 지정
 $env:KUBECONFIG = "$repo\.azure\kubeconfig"
+# 브라우저 로그인 없이 az CLI 토큰으로 인증하도록 kubeconfig 변환
 kubelogin convert-kubeconfig -l azurecli
+# 노드 목록에 sandbox 레이블과 노드 풀 이름을 열로 추가해 조회
 kubectl get nodes -L agents.ai.azure.com/sandbox-node,kubernetes.azure.com/agentpool
 ```
 
@@ -430,7 +462,9 @@ Foundry가 세션 Pod를 올릴 노드는 레이블로 고릅니다. sandbox 노
 🟢 **실행**
 
 ```powershell
+# Kata 런타임 사용에 필요한 kata-vm-isolation RuntimeClass 존재 확인
 kubectl get runtimeclass
+# sandbox 레이블이 붙은 노드만 골라 전체 레이블 출력
 kubectl get node -l agents.ai.azure.com/sandbox-node=true --show-labels
 ```
 

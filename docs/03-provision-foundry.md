@@ -56,12 +56,17 @@
 🟢 **실행**
 
 ```powershell
+# 저장소 루트로 이동하고 경로를 $repo에 저장
 Set-Location <이 저장소를 클론한 경로>
 $repo = (Get-Location).Path
+# kubectl이 02에서 받은 kubeconfig 파일을 쓰도록 지정
 $env:KUBECONFIG = "$repo\.azure\kubeconfig"
+# BYO AKS는 azd alpha 기능이라 이 셸에서 preview flag를 다시 켬
 $env:AZD_ALPHA_ENABLE_AGENTS_BYO_AKS = 'true'
+# 샘플 폴더로 이동해 기존 azd 환경 목록을 확인
 Set-Location "$repo\work\sample"
 azd env list
+# 클러스터 접속과 노드 Ready 상태를 확인
 kubectl get nodes
 ```
 
@@ -81,6 +86,7 @@ kubectl get nodes
 🟢 **실행**
 
 ```powershell
+# 샘플 azure.yaml에서 agentHosting.clusterResourceId 선언을 확인
 Get-Content "$repo\work\sample\azure.yaml"
 ```
 
@@ -117,15 +123,20 @@ infra:
 🟢 **실행**
 
 ```powershell
+# azure.yaml이 있는 샘플 폴더에서 azd 명령을 실행
 Set-Location "$repo\work\sample"
+# 현재 구독 ID와 02에서 만든 AKS 리소스 ID를 변수에 저장
 $sub   = az account show --query id -o tsv
 $aksId = az aks show -g rg-foundry-byoaks-krc -n aks-foundry-byoaks-krc --query id -o tsv
 
+# 구독과 리전을 지정해 azd 환경 byoaks-krc를 대화형 입력 없이 생성
 azd env new byoaks-krc --subscription $sub --location koreacentral --no-prompt
+# azure.yaml의 ${AKS_RESOURCE_ID}와 배포 대상 그룹·구독·리전을 환경에 저장
 azd env set AKS_RESOURCE_ID       $aksId
 azd env set AZURE_RESOURCE_GROUP  rg-foundry-byoaks-krc
 azd env set AZURE_SUBSCRIPTION_ID $sub
 azd env set AZURE_LOCATION        koreacentral
+# AKS 리소스 ID가 제대로 저장됐는지 확인
 azd env get-value AKS_RESOURCE_ID
 ```
 
@@ -146,7 +157,9 @@ BYO AKS는 azd에서 alpha 기능이라, `azd provision`을 실행하는 **같�
 🟢 **실행**
 
 ```powershell
+# BYO AKS alpha 기능을 켬. azd provision과 같은 셸이어야 적용됨
 $env:AZD_ALPHA_ENABLE_AGENTS_BYO_AKS = "true"
+# AKS preflight 검사 후 Foundry 계정·프로젝트·모델·지원 리소스를 배포
 azd provision --no-prompt
 ```
 
@@ -182,6 +195,7 @@ SUCCESS: Your application was provisioned in Azure in 9 minutes 40 seconds.
 ARM 배포 기록으로 `azd`가 내부적으로 어떤 순서로 작업했는지 봅니다.
 
 ```powershell
+# 리소스 그룹의 ARM 배포 기록과 각 배포의 성공 여부를 표로 조회
 az deployment group list -g rg-foundry-byoaks-krc -o table
 ```
 
@@ -210,6 +224,7 @@ byo-prerequisites                        Succeeded
 🟢 **실행**
 
 ```powershell
+# azd provision이 리소스 그룹에 만든 리소스 전체를 표로 조회
 az resource list -g rg-foundry-byoaks-krc -o table
 ```
 
@@ -239,6 +254,7 @@ gpt-oss-120b model=gpt-oss-120b v1 sku=GlobalStandard cap=10 state=Succeeded
 `<foundry-account>`는 위 목록의 Foundry 계정 이름(예: `aks-cog-sif6d27f3zpag`)으로 바꿉니다.
 
 ```powershell
+# Foundry 계정에 연결된 클러스터·identity·Storage 구성만 골라 조회
 az cognitiveservices account show -g rg-foundry-byoaks-krc -n <foundry-account> --query properties.agentHostingConfigurations
 ```
 
@@ -270,12 +286,17 @@ Foundry 계정의 `agentHostingConfigurations`에 클러스터, 두 identity, St
 `<storage-account>`는 4)의 Storage 계정 이름으로 바꿉니다.
 
 ```powershell
+# 그룹의 managed identity마다 할당된 역할을 "이름 | 역할 | 범위 끝 이름"으로 출력
 foreach ($mi in az identity list -g rg-foundry-byoaks-krc -o json | ConvertFrom-Json) {
+  # --all로 구독 전체에서 이 identity의 역할 할당을 조회
   az role assignment list --assignee $mi.principalId --all -o json | ConvertFrom-Json |
     ForEach-Object { "{0} | {1} | {2}" -f $mi.name, $_.roleDefinitionName, ($_.scope -split '/')[-1] }
 }
+# 이름이 -workload-mi로 끝나는 workload identity 이름을 변수에 저장
 $wmi = (az identity list -g rg-foundry-byoaks-krc -o json | ConvertFrom-Json | Where-Object name -like '*-workload-mi').name
+# workload identity의 federated credential이 신뢰하는 ServiceAccount(subject) 목록 조회
 az identity federated-credential list -g rg-foundry-byoaks-krc --identity-name $wmi --query "[].subject" -o tsv
+# 세션 스냅샷용 Storage의 종류·SKU·공유 키·공개 접근·공용 네트워크 설정 조회
 az storage account show -g rg-foundry-byoaks-krc -n <storage-account> `
   --query "{kind:kind,sku:sku.name,sharedKey:allowSharedKeyAccess,blobPublic:allowBlobPublicAccess,publicNetwork:publicNetworkAccess}"
 ```
@@ -319,8 +340,11 @@ allowBlobPublicAccess=False isHnsEnabled=False publicNetworkAccess=Disabled
 🟢 **실행**
 
 ```powershell
+# AKS에 설치된 클러스터 확장(Microsoft.Foundry.HostedAgents) 상태를 조회
 az k8s-extension list --cluster-type managedClusters -g rg-foundry-byoaks-krc -c aks-foundry-byoaks-krc -o table
+# foundry-system과 프로젝트 namespace가 생겼는지 확인
 kubectl get ns
+# foundry-system의 Deployment와 DaemonSet이 모두 Ready인지 확인
 kubectl get deploy,ds -n foundry-system
 ```
 
@@ -359,6 +383,7 @@ daemonset.apps/foundry-user-telemetry         1         1       agents.ai.azure.
 프로젝트 namespace의 NetworkPolicy를 확인합니다. `<project-namespace>`는 위 `kubectl get ns`의 `foundry-byoaks-krc-<id>`입니다.
 
 ```powershell
+# Foundry가 프로젝트 namespace에 만든 기본 차단·허용 egress 정책을 조회
 kubectl get networkpolicy -n <project-namespace>
 ```
 

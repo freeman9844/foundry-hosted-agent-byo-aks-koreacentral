@@ -66,12 +66,17 @@
 🟢 **실행**
 
 ```powershell
+# 저장소 루트로 이동해 $repo 경로를 다시 지정
 Set-Location <이 저장소를 클론한 경로>
 $repo = (Get-Location).Path
+# 이 셸의 kubectl이 BYO AKS kubeconfig를 쓰도록 지정
 $env:KUBECONFIG = "$repo\.azure\kubeconfig"
+# azd의 BYO AKS 에이전트 preview 기능 활성화
 $env:AZD_ALPHA_ENABLE_AGENTS_BYO_AKS = 'true'
+# azure.yaml이 있는 샘플 폴더로 이동해 azd 환경 선택
 Set-Location "$repo\work\sample"
 azd env select byoaks-krc
+# 선택한 환경의 AKS 리소스 ID와 프로젝트 Pod 상태 확인
 azd env get-value AKS_RESOURCE_ID
 kubectl get pods -n <project-namespace>
 ```
@@ -94,7 +99,9 @@ kubectl get pods -n <project-namespace>
 🟢 **실행**
 
 ```powershell
+# kubectl이 BYO AKS 클러스터를 바라보도록 kubeconfig 지정
 $env:KUBECONFIG = "$repo\.azure\kubeconfig"
+# 프로젝트 Pod별 상태, 배치된 노드, RuntimeClass를 열로 골라 출력
 kubectl get pods -n <project-namespace> -o 'custom-columns=NAME:.metadata.name,STATUS:.status.phase,NODE:.spec.nodeName,RUNTIMECLASS:.spec.runtimeClassName'
 ```
 
@@ -121,6 +128,7 @@ sbx-13d4400dc34c45fc96cc48754e-43a2512049e5292594fd7994ba8hzwbg   Running   aks-
 🟢 **실행**
 
 ```powershell
+# -L로 sandbox·Kata·노드 풀 레이블 값을 열로 추가해 노드 목록 출력
 kubectl get nodes -L agents.ai.azure.com/sandbox-node,kubernetes.azure.com/kata-vm-isolation,kubernetes.azure.com/agentpool
 ```
 
@@ -145,7 +153,9 @@ aks-sandbox-21153894-vmss000000     Ready    <none>   true           true       
 🟢 **실행**
 
 ```powershell
+# 세션 Pod가 어떤 노드 레이블을 요구하는지 nodeSelector 확인
 kubectl get pod <sbx-pod> -n <project-namespace> -o jsonpath='{.spec.nodeSelector}'
+# 클러스터에 등록된 RuntimeClass와 handler(kata/runc) 확인
 kubectl get runtimeclass
 ```
 
@@ -177,7 +187,9 @@ kubernetes.azure.com/os-sku-effective=AzureLinux3
 🟢 **실행**
 
 ```powershell
+# 세션 Pod의 agent 컨테이너 안에서 보이는 커널(guest VM) 버전
 kubectl exec -n <project-namespace> <sbx-pod> -c agent -- uname -r
+# 같은 Pod가 올라간 sandbox 노드의 커널(host) 버전
 kubectl get node <sandbox-node> -o jsonpath='{.status.nodeInfo.kernelVersion}'
 ```
 
@@ -207,6 +219,7 @@ V4를 진행하던 중 `foundry-controller` 로그에서 다음 경고가 5분�
 🟢 **실행**
 
 ```powershell
+# foundry-controller Pod를 찾아 최근 30분 로그에서 스냅샷 Storage 초기화 결과만 추출
 kubectl get pods -n foundry-system -o name | Where-Object { $_ -match 'foundry-controller' } | ForEach-Object {
   kubectl logs -n foundry-system $_ --all-containers --since=30m | Select-String InitializeSnapshotStorage
 }
@@ -239,6 +252,7 @@ New automatic suspends are skipped and explicit suspend/resume are unavailable u
 정책 상태 확인:
 
 ```powershell
+# Storage 계정에 적용된 Azure Policy 평가 결과(효과·준수 상태) 조회
 az policy state list --resource <storage-account-resource-id> -o json
 ```
 
@@ -254,6 +268,8 @@ Compliant | modify | StorageAccount_DisableLocalAuth_Modify  | <management-group
 클러스터 안에서 Blob 엔드포인트 확인:
 
 ```powershell
+# system 풀(nodepool1)에 일회용 Pod를 띄워 Blob 호스트의 DNS 해석 결과와 HTTP 응답 코드 확인
+# --rm으로 실행이 끝나면 Pod는 자동 삭제
 kubectl run netcheck --rm -i --restart=Never --image=mcr.microsoft.com/azurelinux/base/core:3.0 `
   --overrides='{"spec":{"nodeSelector":{"kubernetes.azure.com/agentpool":"nodepool1"}}}' --command -- `
   sh -c "getent hosts <storage-account>.blob.core.windows.net; curl -s -o /dev/null -w 'HTTP %{http_code}\n' 'https://<storage-account>.blob.core.windows.net/?comp=list'"
@@ -279,15 +295,20 @@ AKS가 만든 VNet(`MC_*` 리소스 그룹)의 `aks-subnet`에 Blob private endp
 🟢 **실행**
 
 ```powershell
+# AKS 노드 리소스 그룹(MC_*)을 찾아 그 안의 AKS VNet ID 조회
 $rg = 'rg-foundry-byoaks-krc'
 $mc = az aks show -g $rg -n aks-foundry-byoaks-krc --query nodeResourceGroup -o tsv
 $vnetId = az network vnet list -g $mc --query [0].id -o tsv
+# private endpoint 대상이 될 스냅샷 Storage 계정의 리소스 ID 조회
 $stId = az storage account show -g $rg -n <storage-account> --query id -o tsv
 
+# Blob용 사설 DNS 영역 생성 후 AKS VNet에 연결(-e false: 자동 등록 끔)
 az network private-dns zone create -g $rg -n privatelink.blob.core.windows.net
 az network private-dns link vnet create -g $rg -z privatelink.blob.core.windows.net -n link-aks-vnet -v $vnetId -e false
+# aks-subnet에 Storage의 blob 하위 리소스를 가리키는 private endpoint 생성
 az network private-endpoint create -g $rg -n pe-<storage-account>-blob -l koreacentral `
   --subnet "$vnetId/subnets/aks-subnet" --private-connection-resource-id $stId --group-id blob --connection-name pec-blob
+# DNS zone group으로 private endpoint의 사설 IP A 레코드를 DNS 영역에 자동 등록
 az network private-endpoint dns-zone-group create -g $rg --endpoint-name pe-<storage-account>-blob -n default `
   --private-dns-zone privatelink.blob.core.windows.net --zone-name blob
 ```
@@ -326,6 +347,7 @@ Storage 공용 접근이 막혀 있어 내 PC에서는 `az storage blob list`를
 🟢 **실행**
 
 ```powershell
+# -Since(UTC) 이후의 스냅샷 로그 이벤트, Blob 트랜잭션 메트릭, Blob 목록을 모아 출력
 & "$repo\scripts\Get-SessionSnapshot.ps1" -StorageAccount <storage-account> -ResourceGroup rg-foundry-byoaks-krc `
   -Since ([datetime]'2026-12-05T08:50:00Z') -Kubeconfig "$repo\.azure\kubeconfig"
 ```
@@ -359,7 +381,9 @@ Storage 공용 접근이 막혀 있어 내 PC에서는 `az storage blob list`를
 새 세션을 만들고, 출력의 `Session` 값을 `<v2-session-id>`로 적어 둡니다.
 
 ```powershell
+# 새 세션으로 기억할 단어를 전달(출력의 Session 값을 적어 둠)
 azd ai agent invoke --new-session "Remember the test word MAGNOLIA. Reply with a brief acknowledgment."
+# 새로 생긴 sbx-* 세션 Pod 이름 확인
 kubectl get pods -n <project-namespace>
 ```
 
@@ -368,6 +392,7 @@ kubectl get pods -n <project-namespace>
 새로 생긴 `sbx-*` Pod에 마커 파일을 씁니다.
 
 ```powershell
+# 스냅샷 대상인 /home/session에 작성 시각과 현재 Pod 이름을 담은 마커 파일 작성
 kubectl exec -n <project-namespace> <sbx-pod> -c agent -- sh -c 'echo "V2-MARKER MAGNOLIA $(date -u +%Y-%m-%dT%H:%M:%SZ) host=$(hostname)" > /home/session/v2-marker.txt'
 ```
 
@@ -380,8 +405,11 @@ kubectl exec -n <project-namespace> <sbx-pod> -c agent -- sh -c 'echo "V2-MARKER
 대기한 뒤 같은 세션으로 다시 호출하고, 새 Pod에서 마커 파일을 읽습니다. `azd ai agent invoke`는 `--new-session` 없이 실행하면 마지막 세션을 이어 씁니다.
 
 ```powershell
+# --new-session 없이 호출해 마지막 세션을 재개(스냅샷 복원 유도)
 azd ai agent invoke "What test word did I ask you to remember?"
+# 재개로 새로 만들어진 sbx-* Pod 이름 확인
 kubectl get pods -n <project-namespace>
+# 새 Pod 이름과 이전 Pod에서 쓴 마커 파일이 복원되었는지 확인
 kubectl exec -n <project-namespace> <new-sbx-pod> -c agent -- sh -c 'hostname; cat /home/session/v2-marker.txt'
 ```
 
@@ -449,7 +477,9 @@ Blob `Transactions` 메트릭(5분 단위, ApiName별)에도 초기화(`CreateCo
 🟢 **실행**
 
 ```powershell
+# 최근 120분의 requests·dependencies·traces 건수와 최근 항목 조회
 & "$repo\scripts\Get-AgentTelemetry.ps1" -ResourceGroup rg-foundry-byoaks-krc -AppInsights <app-insights-name> -Minutes 120
+# 04장 두 호출의 Trace ID(operation_Id)로 범위를 좁혀 조회
 & "$repo\scripts\Get-AgentTelemetry.ps1" -ResourceGroup rg-foundry-byoaks-krc -AppInsights <app-insights-name> -Minutes 300 `
     -TraceId <turn1-trace-id>,<turn2-trace-id>
 ```
@@ -517,8 +547,11 @@ sandbox 노드가 하나 늘어나는 동안 Standard_D8as_v5 1대 요금이 추
 🟢 **실행**
 
 ```powershell
+# sandbox 노드 풀을 2대로 확장(완료까지 명령이 대기)
 az aks nodepool scale -g rg-foundry-byoaks-krc --cluster-name aks-foundry-byoaks-krc -n sandbox --node-count 2
+# 새 노드가 sandbox·Kata 레이블을 받았는지 확인
 kubectl get nodes -L agents.ai.azure.com/sandbox-node,kubernetes.azure.com/kata-vm-isolation,kubernetes.azure.com/agentpool
+# Foundry DaemonSet이 새 노드까지 배치되었는지(DESIRED/READY 수) 확인
 kubectl get ds -n foundry-system
 ```
 
@@ -550,8 +583,10 @@ foundry-user-telemetry         2         2         2       (같음)
 🟢 **실행**
 
 ```powershell
+# 새 세션 2개를 만들어 세션 Pod 2개 생성
 azd ai agent invoke --new-session "V4 placement test 1. Reply with OK."
 azd ai agent invoke --new-session "V4 placement test 2. Reply with OK."
+# 각 세션 Pod가 배치된 노드와 RuntimeClass 확인
 kubectl get pods -n <project-namespace> -o 'custom-columns=NAME:.metadata.name,STATUS:.status.phase,NODE:.spec.nodeName,RUNTIMECLASS:.spec.runtimeClassName'
 ```
 
@@ -576,6 +611,7 @@ sbx-5e77db01b127435aa002a159dd-1de2a1ac858de466352d1f9061a82s7j   Running   aks-
 🟢 **실행**
 
 ```powershell
+# sandbox 노드 풀을 다시 1대로 축소(제거된 노드의 세션 Pod는 사라짐)
 az aks nodepool scale -g rg-foundry-byoaks-krc --cluster-name aks-foundry-byoaks-krc -n sandbox --node-count 1
 ```
 
@@ -639,13 +675,16 @@ sandbox 노드마다 `foundry-egress-proxy` DaemonSet이 떠 있습니다(V4의 
 🟢 **실행**
 
 ```powershell
+# 프로젝트 namespace에서 가장 최근에 만들어진 sbx-* 세션 Pod 이름 선택
 $ns  = '<project-namespace>'
 $pod = (kubectl get pods -n $ns --sort-by=.metadata.creationTimestamp -o name |
     Where-Object { $_ -like 'pod/sbx-*' } | Select-Object -Last 1) -replace '^pod/', ''
 $pod
+# agent 컨테이너의 환경 변수 중 프록시·CA 번들 관련 항목만 필터링
 kubectl exec -n $ns $pod -c agent -- env |
     Select-String '^(HTTPS?_PROXY|https?_proxy|NO_PROXY|SSL_CERT_FILE|REQUESTS_CA_BUNDLE|NODE_EXTRA_CA_CERTS|GRPC_DEFAULT_SSL_ROOTS_FILE_PATH)='
 
+# 허용 예정(api.github.com)·차단 예정(example.com) 주소를 호출해 HTTP 상태를 찍는 Python probe
 $probe = @'
 import urllib.request, urllib.error
 for label, url in [("allowed", "https://api.github.com/zen"), ("denied", "https://example.com/")]:
@@ -658,6 +697,7 @@ for label, url in [("allowed", "https://api.github.com/zen"), ("denied", "https:
     except Exception as e:
         print(f"{label:8} {url:28} {type(e).__name__}: {e}")
 '@
+# probe 스크립트를 stdin(-i)으로 넘겨 에이전트 venv의 Python으로 Pod 안에서 실행
 $probe | kubectl exec -i -n $ns $pod -c agent -- /app/user_agent/.venv/bin/python -
 ```
 
@@ -693,17 +733,21 @@ egress 정책은 Foundry 계정의 RAI 정책(`Microsoft.CognitiveServices/accou
 🟢 **실행**
 
 ```powershell
+# Foundry 계정 이름, 구독 ID로 RAI 정책 ARM 경로의 기준 URL 구성
 $acct    = '<foundry-account>'
 $sub     = az account show --query id -o tsv
 $raiBase = "https://management.azure.com/subscriptions/$sub/resourceGroups/rg-foundry-byoaks-krc/providers/Microsoft.CognitiveServices/accounts/$acct/raiPolicies"
 
+# 호스트(필요 시 경로)가 일치하면 Allow하는 Fqdn egress 규칙 객체 생성
 function New-EgressRule($Name, $HostName, $Path) {
     $match = [ordered]@{ host = $HostName }
     if ($Path) { $match.path = $Path }
     [ordered]@{ name = $Name; ruleType = 'Fqdn'; match = $match; action = @{ actionType = 'Allow' } }
 }
 
+# 기본 콘텐츠 필터 + egressPolicy(기본 Deny)를 담은 RAI 정책을 az rest PUT으로 생성·갱신
 function Set-EgressPolicy($PolicyName, $Mode, $Rules) {
+    # Prompt·Completion 양쪽에 DefaultV2와 같은 Medium 수준 필터 구성(Jailbreak는 Prompt만)
     $filters = foreach ($src in 'Prompt', 'Completion') {
         foreach ($n in 'Hate', 'Sexual', 'Violence', 'Selfharm') {
             [ordered]@{ name = $n; blocking = $true; enabled = $true; severityThreshold = 'Medium'; source = $src }
@@ -714,12 +758,14 @@ function Set-EgressPolicy($PolicyName, $Mode, $Rules) {
         basePolicyName = 'Microsoft.DefaultV2'; mode = 'Blocking'; contentFilters = @($filters)
         egressPolicy   = [ordered]@{ mode = $Mode; defaultAction = 'Deny'; rules = @($Rules) }
     } }
+    # 본문을 임시 JSON 파일로 저장한 뒤 @파일 형식으로 PUT하고 egressPolicy 부분만 출력
     $file = Join-Path $env:TEMP "$PolicyName.json"
     [IO.File]::WriteAllText($file, ($body | ConvertTo-Json -Depth 10))
     az rest --method put --url "$raiBase/$($PolicyName)?api-version=2026-09-01" `
         --headers 'Content-Type=application/json' --body "@$file" --query 'properties.egressPolicy' -o json
 }
 
+# api.github.com만 허용하는 Audit 모드 정책 egress-audit 생성
 Set-EgressPolicy egress-audit Audit @(New-EgressRule allow-github-api api.github.com)
 ```
 
@@ -766,15 +812,19 @@ RAI 정책은 **에이전트 버전**에 연결됩니다. `azure.yaml`의 에이
 🟢 **실행**
 
 ```powershell
+# policies를 넣은 azure.yaml로 에이전트 새 버전 배포
 azd deploy agent-framework-agent-basic-responses-byoaks --no-prompt
 
+# 배포된 버전 번호와 데이터 평면 API용 토큰, 프로젝트 엔드포인트 준비
 $agent = 'agent-framework-agent-basic-responses-byoaks'
 $ver   = azd env get-value AGENT_AGENT_FRAMEWORK_AGENT_BASIC_RESPONSES_BYOAKS_VERSION
 $tok   = az account get-access-token --resource https://ai.azure.com --query accessToken -o tsv
 $proj  = "https://$acct.services.ai.azure.com/api/projects/byoaks-krc"
 "version $ver"
+# 새 버전 정의의 rai_config에 egress-audit 정책 ID가 들어갔는지 확인
 (Invoke-RestMethod -Headers @{ Authorization = "Bearer $tok" } -Uri "$proj/agents/$agent/versions/$($ver)?api-version=v1").definition.rai_config
 
+# 새 버전으로 새 세션을 만들고, Pod별 traffic-inspection 레이블 비교
 azd ai agent invoke --new-session "Reply with exactly: EGRESS-AUDIT-OK"
 kubectl get pods -n $ns --sort-by=.metadata.creationTimestamp `
     -o 'custom-columns=NAME:.metadata.name,TRAFFIC-INSPECTION:.metadata.labels.agents\.ai\.azure\.com/traffic-inspection'
@@ -805,9 +855,12 @@ sbx-06e962665fa842d29d34036350-df22d3d764ac5038b5c885ca172q95jq   Full
 새 세션 Pod(목록의 마지막 `sbx-*`)에서 5-1의 probe를 다시 실행하고, 프록시 로그를 봅니다.
 
 ```powershell
+# 가장 최근 sbx-* 세션 Pod(egress 정책이 적용된 새 세션) 선택
 $pod = (kubectl get pods -n $ns --sort-by=.metadata.creationTimestamp -o name |
     Where-Object { $_ -like 'pod/sbx-*' } | Select-Object -Last 1) -replace '^pod/', ''
+# 5-1의 probe를 다시 실행해 Audit 모드에서의 HTTP 결과 확인
 $probe | kubectl exec -i -n $ns $pod -c agent -- /app/user_agent/.venv/bin/python -
+# egress 프록시 로그에서 Audit 거부 요약(egress_policy_denied) 검색
 kubectl logs -n foundry-system ds/foundry-egress-proxy --since=10m | Select-String 'egress_policy_denied'
 ```
 
@@ -824,7 +877,9 @@ Audit에서는 두 호스트 모두 통과합니다. 프록시 stdout은 요청�
 🟢 **실행**
 
 ```powershell
+# azd 환경에서 App Insights 앱 ID 조회
 $app = azd env get-value AZURE_APPLICATION_INSIGHTS_APP_ID
+# 최근 30분 egress 결정 dependency를 조회하는 KQL(대화 저장용 /storage/ 요청은 제외)
 $q = @(
     "dependencies"
     "| where timestamp > ago(30m) and name startswith 'Network egress decision'"
@@ -833,6 +888,7 @@ $q = @(
     "| project timestamp, decision = tostring(cd.effectiveDecision), reason = tostring(cd.decisionReasonCode), rule = tostring(cd.matchedRule), request = tostring(cd.data)"
     "| order by timestamp asc"
 ) -join ' '
+# 쿼리 결과 행을 "시각(UTC) | 결정 | 사유 | 규칙 | 요청(쿼리스트링 제거)" 형식으로 출력
 (az monitor app-insights query --app $app --analytics-query $q -o json | ConvertFrom-Json).tables[0].rows |
     ForEach-Object { '{0:HH:mm:ss} | {1} | {2} | {3} | {4}' -f ([datetime]$_[0]).ToUniversalTime(), $_[1], $_[2], $_[3], ($_[4] -replace '\?.*', '') }
 ```
@@ -866,6 +922,7 @@ $q = @(
 🟢 **실행**
 
 ```powershell
+# 같은 규칙으로 Enforced 모드 정책 egress-enforced를 별도 생성
 Set-EgressPolicy egress-enforced Enforced @(New-EgressRule allow-github-api api.github.com)
 ```
 
@@ -874,8 +931,10 @@ Set-EgressPolicy egress-enforced Enforced @(New-EgressRule allow-github-api api.
 🟢 **실행**
 
 ```powershell
+# egress-enforced를 참조하도록 바꾼 azure.yaml로 새 버전 배포 후 버전 번호 확인
 azd deploy agent-framework-agent-basic-responses-byoaks --no-prompt
 azd env get-value AGENT_AGENT_FRAMEWORK_AGENT_BASIC_RESPONSES_BYOAKS_VERSION
+# 새 세션으로 호출(모델 호출이 기본 Deny에 막혀 실패하는 것이 예상 결과)
 azd ai agent invoke --new-session "Reply with exactly: EGRESS-ENFORCED-OK"
 ```
 
@@ -899,9 +958,12 @@ Error code: 403 - {'title': 'BYO AKS Egress Proxy policy denied the request', 's
 호출은 실패했지만 세션 Pod는 만들어졌습니다. 새 Pod가 버전 3 템플릿인지 확인하고 probe를 실행합니다.
 
 ```powershell
+# 호출 실패와 무관하게 생성된 최신 sbx-* 세션 Pod 선택
 $pod = (kubectl get pods -n $ns --sort-by=.metadata.creationTimestamp -o name |
     Where-Object { $_ -like 'pod/sbx-*' } | Select-Object -Last 1) -replace '^pod/', ''
+# Pod 템플릿 레이블로 버전 3 템플릿인지 확인(뒤의 ''는 줄바꿈 출력용)
 kubectl get pod -n $ns $pod -o jsonpath='{.metadata.labels.agents\.ai\.azure\.com/template}'; ''
+# probe 재실행 후 egress 프록시 로그에서 실제 차단(rejected request) 기록 검색
 $probe | kubectl exec -i -n $ns $pod -c agent -- /app/user_agent/.venv/bin/python -
 kubectl logs -n foundry-system ds/foundry-egress-proxy --since=10m | Select-String 'rejected request'
 ```
@@ -942,6 +1004,8 @@ denied   https://example.com/         HTTP 403 b'{"title":"BYO AKS Egress Proxy 
 🟢 **실행**
 
 ```powershell
+# 같은 egress-enforced 정책에 모델·텔레메트리 호스트 허용 규칙을 추가해 덮어쓰고 규칙 이름만 출력
+# 에이전트 버전은 그대로이며, 고친 정책은 다음 새 세션부터 적용
 Set-EgressPolicy egress-enforced Enforced @(
     New-EgressRule allow-github-api api.github.com
     New-EgressRule allow-foundry-model "$acct.services.ai.azure.com" '/openai/*'
@@ -949,6 +1013,7 @@ Set-EgressPolicy egress-enforced Enforced @(
     New-EgressRule allow-azmon-sdk-settings settings.sdk.monitor.azure.com
     New-EgressRule allow-agent365-otlp agent365.svc.cloud.microsoft
 ) | ConvertFrom-Json | ForEach-Object { $_.rules.name }
+# 새 세션으로 호출해 Enforced 상태에서 정상 응답하는지 확인
 azd ai agent invoke --new-session "Reply with exactly: EGRESS-ENFORCED-FULL-OK"
 ```
 

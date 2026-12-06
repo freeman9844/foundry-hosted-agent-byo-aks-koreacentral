@@ -58,13 +58,19 @@
 🟢 **실행**
 
 ```powershell
+# 저장소 루트로 이동하고 경로를 $repo에 저장
 Set-Location <이 저장소를 클론한 경로>
 $repo = (Get-Location).Path
+# kubectl이 02에서 받은 kubeconfig 파일을 쓰도록 지정
 $env:KUBECONFIG = "$repo\.azure\kubeconfig"
+# BYO AKS는 azd alpha 기능이라 이 셸에서 preview flag를 다시 켬
 $env:AZD_ALPHA_ENABLE_AGENTS_BYO_AKS = 'true'
+# 샘플 폴더로 이동해 03에서 만든 azd 환경을 다시 선택
 Set-Location "$repo\work\sample"
 azd env select byoaks-krc
+# 환경에 저장된 AKS 리소스 ID로 올바른 환경인지 확인
 azd env get-value AKS_RESOURCE_ID
+# 프로젝트 레이블이 붙은 namespace를 찾아 <project-namespace> 이름 확인
 kubectl get ns -l foundry.ai/hosted-agent-project=true
 ```
 
@@ -84,8 +90,11 @@ kubectl get ns -l foundry.ai/hosted-agent-project=true
 🟢 **실행**
 
 ```powershell
+# azure.yaml이 있는 샘플 폴더로 이동
 Set-Location "$repo\work\sample"
+# BYO AKS alpha 기능을 켬. azd deploy와 같은 셸이어야 적용됨
 $env:AZD_ALPHA_ENABLE_AGENTS_BYO_AKS = "true"
+# ACR 원격 빌드·push 후 에이전트 버전을 만들고 활성화될 때까지 대기
 azd deploy --no-prompt
 ```
 
@@ -118,6 +127,7 @@ SUCCESS: Your application was deployed to Azure in 2 minutes 53 seconds.
 🟢 **실행**
 
 ```powershell
+# 배포된 에이전트 버전의 status와 instance_identity를 JSON으로 조회
 azd ai agent show --output json
 ```
 
@@ -155,9 +165,13 @@ azd ai agent show --output json
 `<foundry-account>`는 03장 4)의 Foundry 계정 이름(예: `aks-cog-sif6d27f3zpag`)입니다.
 
 ```powershell
+# 역할 할당 범위로 쓸 Foundry 계정 리소스 ID를 변수에 저장
 $acctId    = az cognitiveservices account show -g rg-foundry-byoaks-krc -n <foundry-account> --query id -o tsv
+# 에이전트 instance identity의 principal ID를 변수에 저장
 $principal = (azd ai agent show --output json | ConvertFrom-Json).instance_identity.principal_id
 
+# 에이전트 identity에 Foundry 계정 범위로 모델 호출 역할을 할당
+# principal-type을 지정해 새 identity의 Graph 조회 지연 문제를 피함
 az role assignment create --assignee-object-id $principal --assignee-principal-type ServicePrincipal `
   --role "Cognitive Services OpenAI User" --scope $acctId
 ```
@@ -179,6 +193,7 @@ az role assignment create --assignee-object-id $principal --assignee-principal-t
 🟢 **실행**
 
 ```powershell
+# 로컬 설정·인증·원격 Foundry 프로젝트 상태를 한 번에 점검
 azd ai agent doctor
 ```
 
@@ -220,7 +235,9 @@ Remote
 🟢 **실행**
 
 ```powershell
+# 새 세션을 열어 테스트 단어를 기억시킴. 첫 호출이라 sandbox cold start 발생
 azd ai agent invoke --new-session "Remember the test word ORCHID. Reply with a brief acknowledgment."
+# --new-session 없이 직전 세션을 이어 써서 대화 기억을 확인
 azd ai agent invoke "What test word did I ask you to remember?"
 ```
 
@@ -275,6 +292,7 @@ Platform latency (warm): response headers 471 ms
 🟢 **실행**
 
 ```powershell
+# 프로젝트 namespace의 Pod와 배치 노드를 조회해 sbx-* 세션 Pod 확인
 kubectl get pods -n <project-namespace> -o wide
 ```
 
@@ -297,7 +315,9 @@ sbx-13d4400dc34c45fc96cc48754e-43a2512049e5292594fd7994ba8hzwbg   3/3     Runnin
 🟢 **실행**
 
 ```powershell
+# 세션의 플랫폼 로그(system)를 최근 100줄 조회
 azd ai agent monitor --session-id <session-id> --type system  --tail 100
+# 에이전트 컨테이너 표준 출력(console)을 최근 100줄 조회
 azd ai agent monitor --session-id <session-id> --type console --tail 100
 ```
 
