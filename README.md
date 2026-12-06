@@ -51,7 +51,7 @@ flowchart LR
     aid -. "Cognitive Services OpenAI User" .- acct
 ```
 
-개발자 PC에서 샘플 스크립트로 Kata sandbox 풀이 있는 AKS를 만들고(02), `azd provision`으로 Foundry 계정을 그 클러스터에 연결합니다(03). 그다음 `azd deploy`로 에이전트를 배포해 호출하고(04), 세션 Pod가 내 클러스터의 Kata VM 안에서 실행되는 모습과 스냅샷, trace, 스케일링, egress 정책 통제를 확인합니다(05). Blob private endpoint는 Storage 공용 접근이 막힌 구독에서 05장 V2를 진행하며 직접 추가한 리소스입니다.
+개발자 PC에서 az CLI로 Kata sandbox 풀이 있는 AKS를 만들고(02), `azd provision`으로 Foundry 계정을 그 클러스터에 연결합니다(03). 그다음 `azd deploy`로 에이전트를 배포해 호출하고(04), 세션 Pod가 내 클러스터의 Kata VM 안에서 실행되는 모습과 스냅샷, trace, 스케일링, egress 정책 통제를 확인합니다(05). Blob private endpoint는 Storage 공용 접근이 막힌 구독에서 05장 V2를 진행하며 직접 추가한 리소스입니다.
 
 ---
 
@@ -80,7 +80,7 @@ flowchart LR
 이 가이드를 완료하면 다음을 할 수 있습니다.
 
 1. BYO AKS에서 Foundry(제어·라우팅·대화 저장)와 내 AKS(에이전트 실행)가 나누어 맡는 역할과, 고객이 책임지는 범위(네트워크, 노드 풀)를 설명할 수 있다.
-2. Korea Central에서 권한, quota, 모델, AKS 버전을 점검하고, 샘플 스크립트와 `azd provision`으로 Kata sandbox 풀이 있는 AKS를 Foundry에 연결할 수 있다.
+2. Korea Central에서 권한, quota, 모델, AKS 버전을 점검하고, az CLI와 `azd provision`으로 Kata sandbox 풀이 있는 AKS를 Foundry에 연결할 수 있다.
 3. `azd deploy`, `azd ai agent invoke`, `azd ai agent monitor`로 에이전트를 배포·호출하고 cold/warm 지연과 로그를 읽을 수 있다.
 4. 세션 Pod의 Kata 격리, 유휴 세션 스냅샷·복원, App Insights trace, 노드 풀 스케일링, egress 정책의 기록·차단을 근거(로그, 메트릭, 커널, trace, egress 결정)로 확인할 수 있다.
 5. `azd down --purge`로 리소스를 정리하고, 남은 리소스 그룹과 soft-delete 계정이 없는지 확인할 수 있다.
@@ -108,7 +108,7 @@ flowchart LR
 |---|------|------------|
 | 00 | [개요](README.md) | 아키텍처, 검증 결과, 비용, 진행 방식을 확인합니다. |
 | 01 | [사전 준비](docs/01-prerequisites.md) | 도구·확장 최소 버전, 권한·quota·리전 가용성을 판정합니다. |
-| 02 | [AKS 프로비저닝](docs/02-provision-aks.md) | 샘플 스크립트로 Kata sandbox 풀이 있는 AKS를 만들고 요구사항을 검사합니다. |
+| 02 | [AKS 프로비저닝](docs/02-provision-aks.md) | `az aks create`/`az aks nodepool add`로 Kata sandbox 풀이 있는 AKS를 만들고 요구사항을 검사합니다. |
 | 03 | [Foundry 프로비저닝](docs/03-provision-foundry.md) | `azd provision`으로 Foundry 계정을 AKS에 연결하고 생긴 리소스를 확인합니다. |
 | 04 | [에이전트 배포와 호출](docs/04-deploy-invoke-agent.md) | `azd deploy`, 모델 권한, `doctor`, 멀티턴 호출, 로그를 확인합니다. |
 | 05 | [BYO AKS 추가 검증](docs/05-verify-byo-aks.md) | V1 Kata 배치, V2 스냅샷, V3 App Insights, V4 스케일링, V5 egress 통제를 검증합니다. |
@@ -149,7 +149,7 @@ Set-Location "$repo\work\sample"; azd env select byoaks-krc
 |--------|-----------|----------------|
 | AKS system 노드 `Standard_D4ds_v5` ×1 | 실행 시간 (약 $0.278/시간) | 02장부터 06장 삭제까지 계속 켜져 있습니다 |
 | AKS sandbox 노드 `Standard_D8as_v5` ×1 | 실행 시간 (약 $0.424/시간) | 05장 V4 동안 1대가 더 늘어납니다(확장 134초 + 관찰 + 축소 314초) |
-| AKS 컨트롤 플레인 | Free 계층 | 샘플 스크립트가 `--tier`를 지정하지 않아 Free 계층으로 만들어집니다 |
+| AKS 컨트롤 플레인 | Free 계층 | 02장 `az aks create`에서 `--tier`를 지정하지 않아 Free 계층으로 만들어집니다 |
 | ACR | 일 단위 (Basic 약 $0.17/일) | `azd provision`이 만든 레지스트리입니다. SKU는 템플릿 설정을 따릅니다 |
 | 모델 `gpt-oss-120b` GlobalStandard | 토큰 사용량 | 이 실습은 수십 번 호출하므로 소액입니다 |
 | Storage(ZRS), App Insights + Log Analytics | 용량, 트랜잭션, 수집량 | 스냅샷 1개가 약 27 KB이고, 로그 수집량도 적습니다 |

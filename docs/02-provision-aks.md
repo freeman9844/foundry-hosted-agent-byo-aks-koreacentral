@@ -1,6 +1,6 @@
-# 02. AKS 프로비저닝 — 샘플 스크립트로 BYO AKS 클러스터 만들기
+# 02. AKS 프로비저닝 — az CLI로 BYO AKS 클러스터 만들기
 
-> 공식 샘플의 `provision_aks.ps1`로 Kata 격리 sandbox 노드 풀이 있는 AKS 클러스터를 Korea Central에 만들고, 이 저장소의 `Test-AksRequirements.ps1`로 BYO AKS 요구사항 11개를 판정한 뒤 `kubectl`로 노드와 RuntimeClass를 확인합니다.
+> `az aks create`와 `az aks nodepool add`를 한 단계씩 실행해 Kata 격리 sandbox 노드 풀이 있는 AKS 클러스터를 Korea Central에 만들고, 이 저장소의 `Test-AksRequirements.ps1`로 BYO AKS 요구사항 11개를 판정한 뒤 `kubectl`로 노드와 RuntimeClass를 확인합니다.
 >
 > 공식 문서: [Prerequisites and AKS requirements](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/hosted-agent-own-aks-prerequisites), [Quickstart: Deploy a hosted agent to AKS](https://learn.microsoft.com/en-us/azure/foundry/agents/quickstarts/quickstart-hosted-agent-own-aks)
 
@@ -10,13 +10,14 @@
 이 모듈을 완료하면 다음을 할 수 있습니다.
 
 - 공식 샘플을 검증 커밋(`7f7e4c3`)으로 클론하고, 이후 모듈에서 쓸 `$repo` 경로를 정할 수 있습니다.
-- `provision_aks.ps1`의 미리보기와 `-Apply` 실행으로 System 풀과 Kata sandbox 풀을 만들 수 있습니다.
+- BYO AKS 요구사항이 각각 어떤 `az aks create`/`az aks nodepool add` 옵션에 대응하는지 설명할 수 있습니다.
+- az CLI 명령으로 System 풀이 있는 클러스터를 만들고 Kata sandbox 풀을 추가할 수 있습니다.
 - `Test-AksRequirements.ps1`로 BYO AKS 요구사항을 항목별로 판정할 수 있습니다.
 - Azure RBAC 클러스터에서 `kubectl` 권한을 받고, sandbox 노드 레이블과 `kata-vm-isolation` RuntimeClass를 확인할 수 있습니다.
 
 ## 예상 소요 시간
 
-20분 (클러스터 생성 약 7분, RBAC 반영 대기 약 4분 포함)
+20분 (클러스터와 sandbox 풀 생성 약 7분, RBAC 반영 대기 최대 약 4분 포함)
 
 ## 시작 전 상태
 
@@ -31,18 +32,19 @@
 |------|------|
 | 🟢 **실행** | 직접 입력하거나 수행하는 단계 |
 | 👁️ **설명** | 왜 이 단계를 하는지 이해하기 위한 읽기 전용 안내 |
-| 📋 **예상 출력** | 2026-12-05 검증 때 실제로 나온 출력(가림 처리)이며, 결과를 비교하는 기준 |
+| 📋 **예상 출력** | 2026-12-05\~06 검증 때 실제로 나온 출력(가림 처리)이며, 결과를 비교하는 기준 |
 | ⚠️ **주의** | 비용, 순서, 권한, 해석 제한 안내 |
 
 
 ## 진행 순서
 
 1. 샘플을 클론하고 `$repo`를 정합니다.
-2. 환경 변수를 정하고 스크립트를 미리보기로 실행합니다.
-3. `-Apply`로 클러스터와 sandbox 풀을 만듭니다.
-4. BYO AKS 요구사항을 검사합니다.
-5. `kubectl` 권한을 받고 kubeconfig를 준비합니다.
-6. sandbox 노드 레이블과 RuntimeClass를 확인합니다.
+2. 변수를 정하고 Kubernetes 버전과 VM 크기를 확인합니다.
+3. 리소스 그룹과 AKS 클러스터를 만듭니다.
+4. Kata sandbox 노드 풀을 추가합니다.
+5. BYO AKS 요구사항을 검사합니다.
+6. `kubectl` 권한을 받고 kubeconfig를 준비합니다.
+7. sandbox 노드 레이블과 RuntimeClass를 확인합니다.
 
 ## 0. 새 셸에서 상태 복구 (선택)
 
@@ -51,18 +53,20 @@
 
 👁️ **설명**
 
-같은 창을 계속 쓰면 건너뜁니다. 새 창에서는 `$repo`와 2)에서 정한 환경 변수가 사라지므로 먼저 다시 설정합니다.
+같은 창을 계속 쓰면 건너뜁니다. 새 창에서는 `$repo`와 2)에서 정한 변수가 사라지므로 먼저 다시 설정합니다.
 
 🟢 **실행**
 
 ```powershell
 Set-Location <이 저장소를 클론한 경로>
-$repo = (Get-Location).Path
-$env:AZURE_SUBSCRIPTION_ID = az account show --query id -o tsv
-$env:AZURE_LOCATION      = 'koreacentral'
-$env:RESOURCE_GROUP      = 'rg-foundry-byoaks-krc'
-$env:AKS_NAME            = 'aks-foundry-byoaks-krc'
-$env:KUBERNETES_VERSION  = '1.36.3'
+$repo   = (Get-Location).Path
+$sub    = az account show --query id -o tsv
+$loc    = 'koreacentral'
+$rg     = 'rg-foundry-byoaks-krc'
+$aks    = 'aks-foundry-byoaks-krc'
+$k8sVer = '1.36.3'
+$sysVm  = 'Standard_D4ds_v5'
+$sbxVm  = 'Standard_D8as_v5'
 if (Test-Path "$repo\.azure\kubeconfig") { $env:KUBECONFIG = "$repo\.azure\kubeconfig" }
 ```
 
@@ -97,100 +101,234 @@ git -C work\sample log --oneline -1
 
 새 PowerShell 창을 열 때마다 저장소 루트에서 `$repo = (Get-Location).Path`를 다시 실행해야 합니다. 각 모듈의 `0. 새 셸에서 상태 복구`에 이 명령이 들어 있습니다.
 
-### 2) 환경 변수와 미리보기
+### 2) 변수 설정과 버전·VM 크기 확인
 
 👁️ **설명**
 
-`provision_aks.ps1`은 환경 변수 5개를 읽어 다음 작업을 합니다. `-Apply` 없이 실행하면 계획만 출력하므로, 먼저 리전, 이름, 버전을 눈으로 확인합니다.
+이후 명령에서 반복해서 쓰는 값을 PowerShell 변수로 정합니다. VM 크기는 BYO AKS 최소 사양(System 풀 4 vCPU / 16 GiB 이상, sandbox 풀 8 vCPU / 32 GiB 이상)을 만족하면서 Korea Central에서 제한 없이 쓸 수 있는 크기로 정했습니다.
 
-| 단계 | 내용 |
-| --- | --- |
-| VM 크기 선택 | 구독에서 쓸 수 있는 SKU를 조회해 System 풀(4 vCPU / 16 GiB 이상)과 sandbox 풀(8 vCPU / 32 GiB 이상)에 맞는 크기를 고릅니다. |
-| 클러스터 생성 | `az aks create` — Azure CNI Overlay, network policy `azure`, managed identity, OIDC issuer, Workload Identity, Entra ID 통합 + Azure RBAC |
-| sandbox 풀 생성 | `az aks nodepool add -n sandbox` — `User` 모드, `AzureLinux`, `--workload-runtime KataVmIsolation`, 레이블 `agents.ai.azure.com/sandbox-node=true`, SSH 비활성 |
-| 하지 않는 일 | ACR 생성, NSG 규칙 변경, ACR 이미지 admission 정책 설정 |
+| 변수 | 값 | 용도 |
+| --- | --- | --- |
+| `$sub` | 현재 구독 ID | `az aks create --subscription` |
+| `$loc` | `koreacentral` | 리소스 그룹과 클러스터 리전 |
+| `$rg` | `rg-foundry-byoaks-krc` | 리소스 그룹. 03장에서 Foundry 리소스도 같은 그룹에 만듭니다 |
+| `$aks` | `aks-foundry-byoaks-krc` | AKS 클러스터 이름 |
+| `$k8sVer` | `1.36.3` | Kubernetes 버전(요구사항: 1.31 이상) |
+| `$sysVm` | `Standard_D4ds_v5` | System 풀 VM 크기(4 vCPU / 16 GiB) |
+| `$sbxVm` | `Standard_D8as_v5` | sandbox 풀 VM 크기(8 vCPU / 32 GiB) |
 
 🟢 **실행**
 
 ```powershell
-$env:AZURE_SUBSCRIPTION_ID = az account show --query id -o tsv
-$env:AZURE_LOCATION      = 'koreacentral'
-$env:RESOURCE_GROUP      = 'rg-foundry-byoaks-krc'
-$env:AKS_NAME            = 'aks-foundry-byoaks-krc'
-$env:KUBERNETES_VERSION  = '1.36.3'
+$sub    = az account show --query id -o tsv
+$loc    = 'koreacentral'
+$rg     = 'rg-foundry-byoaks-krc'
+$aks    = 'aks-foundry-byoaks-krc'
+$k8sVer = '1.36.3'
+$sysVm  = 'Standard_D4ds_v5'
+$sbxVm  = 'Standard_D8as_v5'
+```
 
-az group create -n $env:RESOURCE_GROUP -l $env:AZURE_LOCATION
-& "$repo\work\sample\provision_aks.ps1"
+🟢 **실행**
+
+정한 Kubernetes 버전을 Korea Central에서 지원하는지 확인합니다.
+
+```powershell
+$versions = (az aks get-versions -l $loc -o json | ConvertFrom-Json).values |
+  ForEach-Object { $_.patchVersions.PSObject.Properties.Name }
+$versions -contains $k8sVer
 ```
 
 📋 **예상 출력**
 
-2026-12-05 실제 출력(가림 처리):
+```text
+WARNING: The behavior of this command has been altered by the following extension: aks-preview
+True
+```
+
+🟢 **실행**
+
+두 VM 크기에 리전 제한이 없는지 확인합니다.
+
+```powershell
+az vm list-skus -l $loc --resource-type virtualMachines --size $sysVm -o table
+az vm list-skus -l $loc --resource-type virtualMachines --size $sbxVm -o table
+```
+
+📋 **예상 출력**
+
+2026-12-06 실제 출력:
 
 ```text
-Mode:                    preview
-Subscription:            <subscription-id>
-Location:                koreacentral
-Resource group:          rg-foundry-byoaks-krc
-AKS cluster:             aks-foundry-byoaks-krc
-Kubernetes version:      1.36.3
-System node VM size:     auto (minimum 4 vCPU / 16 GiB)
-Sandbox node VM size:    auto (minimum 8 vCPU / 32 GiB)
-Sandbox node pool:       sandbox (AzureLinux / KataVmIsolation)
-Image admission policy:  not configured by this script
-
-FOUNDRY_RESOURCE_GROUP_ID=/subscriptions/<subscription-id>/resourceGroups/rg-foundry-byoaks-krc
-AKS_RESOURCE_ID=/subscriptions/<subscription-id>/resourceGroups/rg-foundry-byoaks-krc/providers/Microsoft.ContainerService/managedClusters/aks-foundry-byoaks-krc
-
-Preview only. Re-run with -Apply to provision the AKS cluster and sandbox pool.
+ResourceType     Locations     Name              Zones    Restrictions
+---------------  ------------  ----------------  -------  --------------
+virtualMachines  KoreaCentral  Standard_D4ds_v5  1,2,3    None
+ResourceType     Locations     Name              Zones    Restrictions
+---------------  ------------  ----------------  -------  --------------
+virtualMachines  KoreaCentral  Standard_D8as_v5  1,2,3    None
 ```
 
 ⚠️ **주의**
 
-`Location`이 `koreacentral`, `Kubernetes version`이 `1.36.3`인지 확인합니다. `AKS_RESOURCE_ID`는 03장에서 `azd` 환경에 넣습니다(03장에서는 `az aks show`로 다시 조회하므로 따로 적어 두지 않아도 됩니다).
+`False`가 나오면 `$versions`에서 1.31 이상 버전을 골라 `$k8sVer`를 바꿉니다. `Restrictions`가 `None`이 아니면 같은 사양의 다른 크기(예: `Standard_D8ds_v5`)로 바꾸고, [01장 3)](01-prerequisites.md#3-권한-quota-리전-가용성-확인)에서 그 VM 패밀리의 quota를 다시 확인합니다.
 
-### 3) Apply로 클러스터와 sandbox 풀 생성
+### 3) 리소스 그룹과 AKS 클러스터 생성
 
 👁️ **설명**
 
-이제 실제로 만듭니다. 스크립트가 VM 크기를 고르고, 클러스터를 만든 뒤 sandbox 풀을 추가하며, 각 단계가 `Succeeded`가 될 때까지 기다립니다.
+BYO AKS 요구사항 중 클러스터 수준 항목을 `az aks create` 옵션으로 한 번에 맞춥니다. 각 옵션은 다음과 같이 요구사항에 대응합니다.
+
+| 옵션 | 의미 | 대응하는 요구사항 |
+| --- | --- | --- |
+| `--kubernetes-version $k8sVer` | Kubernetes 1.36.3 | 1.31 이상 |
+| `--node-vm-size $sysVm --node-count 1` | 기본 풀(`nodepool1`)을 System 모드 1대로 생성 | System 풀 1개 이상 |
+| `--network-plugin azure --network-plugin-mode overlay` | Azure CNI Overlay | Azure CNI Overlay 또는 pod subnet |
+| `--network-policy azure` | Azure Network Policy Manager | network policy 엔진 필수(`none` 불가) |
+| `--enable-managed-identity` | 시스템 할당 관리 ID | 관리 ID 사용 |
+| `--enable-oidc-issuer --enable-workload-identity` | OIDC issuer와 Workload Identity | Foundry 에이전트 ID 연동에 필수 |
+| `--enable-aad --enable-azure-rbac` | Entra ID 통합과 Kubernetes Azure RBAC | 필수는 아니지만 로컬 계정 대신 Entra ID로 접근을 통제합니다 |
+| `--no-ssh-key` | 노드에 SSH 키를 넣지 않음 | 보안 기본값 |
+
+ACR 생성, NSG 규칙 변경, ACR 이미지 admission 정책은 이 단계에서 설정하지 않습니다.
 
 🟢 **실행**
 
 ```powershell
-& "$repo\work\sample\provision_aks.ps1" -Apply
+az group create -n $rg -l $loc -o table
+
+az aks create --subscription $sub -g $rg -n $aks --location $loc `
+  --kubernetes-version $k8sVer --node-vm-size $sysVm --node-count 1 `
+  --network-plugin azure --network-plugin-mode overlay --network-policy azure `
+  --enable-managed-identity --enable-oidc-issuer --enable-workload-identity `
+  --enable-aad --enable-azure-rbac --no-ssh-key --output none
 ```
 
 📋 **예상 출력**
 
-2026-12-05 실제 출력(발췌, 가림 처리):
+2026-12-06 실제 출력입니다. `az aks create`는 `--output none`이라 경고만 출력하고, 완료될 때까지 프롬프트가 돌아오지 않습니다.
 
 ```text
-Received 1289 subscription-available VM SKUs after 8s.
-Selected system node VM size:  Standard_D4ds_v5
-Selected sandbox node VM size: Standard_D8as_v5
-+ az aks create ... --location koreacentral --kubernetes-version 1.36.3 --node-vm-size Standard_D4ds_v5 --node-count 1
-  --network-plugin azure --network-plugin-mode overlay --network-policy azure --enable-managed-identity
-  --enable-oidc-issuer --enable-workload-identity --enable-aad --enable-azure-rbac --no-ssh-key --output none --no-wait
-Waiting for AKS cluster aks-foundry-byoaks-krc: Creating (1/60)
-...
-Waiting for AKS cluster aks-foundry-byoaks-krc: Creating (13/60)
-+ az aks nodepool add ... -n sandbox --mode User --node-count 1 --node-vm-size Standard_D8as_v5 --os-sku AzureLinux
-  --workload-runtime KataVmIsolation --labels agents.ai.azure.com/sandbox-node=true --ssh-access disabled --output none --no-wait
-Waiting for AKS node pool sandbox: Creating (1/60)
-...
-AKS provisioning complete. Cluster/pool report Succeeded.
-This script did not create ACR resources, change NSG rules, or configure an ACR image-admission policy.
-AKS_RESOURCE_ID=/subscriptions/<subscription-id>/resourceGroups/rg-foundry-byoaks-krc/providers/Microsoft.ContainerService/managedClusters/aks-foundry-byoaks-krc
+Location      Name
+------------  ---------------------
+koreacentral  rg-foundry-byoaks-krc
+WARNING: The behavior of this command has been altered by the following extension: aks-preview
+WARNING: The new node pool will enable SSH access, recommended to use '--ssh-access disabled' option to disable SSH access for the node pool to make it more secure.
 ```
 
-Korea Central에서 클러스터와 sandbox 풀이 모두 `Succeeded`가 되기까지 **약 6.6분**이 걸렸습니다. VM 크기는 자동으로 `Standard_D4ds_v5`(System)와 `Standard_D8as_v5`(sandbox)가 선택됐습니다.
+Korea Central에서 `az aks create`가 끝나기까지 **5분 23초**가 걸렸습니다.
+
+🟢 **실행**
+
+클러스터 설정이 의도대로 들어갔는지 확인합니다. Windows의 `az.cmd`는 `{}`가 들어간 `--query`를 제대로 넘기지 못하므로 JSON을 받아 PowerShell에서 필드를 고릅니다.
+
+```powershell
+$c = az aks show -g $rg -n $aks -o json | ConvertFrom-Json
+[pscustomobject]@{
+  Name       = $c.name
+  Location   = $c.location
+  Version    = $c.currentKubernetesVersion
+  State      = $c.provisioningState
+  Network    = "$($c.networkProfile.networkPlugin)/$($c.networkProfile.networkPluginMode)/$($c.networkProfile.networkPolicy)"
+  Oidc       = $c.oidcIssuerProfile.enabled
+  WorkloadId = $c.securityProfile.workloadIdentity.enabled
+  AzureRbac  = $c.aadProfile.enableAzureRbac
+} | Format-List
+```
+
+📋 **예상 출력**
+
+```text
+Name       : aks-foundry-byoaks-krc
+Location   : koreacentral
+Version    : 1.36.3
+State      : Succeeded
+Network    : azure/overlay/azure
+Oidc       : True
+WorkloadId : True
+AzureRbac  : True
+```
 
 ⚠️ **주의**
 
-이 시점부터 노드 2대(시간당 약 USD 0.70, [README 비용 개요](../README.md#비용-개요) 참고) 비용이 발생합니다. 실습을 중단할 때는 [06장 정리](06-troubleshooting-cleanup.md#2-azd-down으로-전체-삭제)를 실행하세요.
+- 이 시점부터 System 노드 비용이 발생하고, 4)를 마치면 노드 2대(시간당 약 USD 0.70, [README 비용 개요](../README.md#비용-개요) 참고)가 됩니다. 실습을 중단할 때는 [06장 정리](06-troubleshooting-cleanup.md#2-azd-down으로-전체-삭제)를 실행하세요.
+- SSH 경고는 System 풀의 SSH 서비스가 켜진다는 안내입니다. `--no-ssh-key`로 키를 넣지 않았으므로 이 실습에서는 그대로 둡니다. 운영 환경에서는 `--ssh-access disabled`를 함께 지정하는 것을 검토하세요(이 가이드에서는 검증하지 않음).
+- 터미널을 오래 붙잡아 두기 싫다면 `--no-wait`를 붙이고 `az aks wait -g $rg -n $aks --created`로 완료를 기다려도 됩니다.
 
-### 4) BYO AKS 요구사항 검사
+### 4) Kata sandbox 노드 풀 추가
+
+👁️ **설명**
+
+Foundry는 세션 Pod를 Kata VM 격리 노드에만 올립니다. 그래서 sandbox 전용 User 풀을 따로 추가합니다.
+
+| 옵션 | 의미 | 대응하는 요구사항 |
+| --- | --- | --- |
+| `-n sandbox --mode User` | 이름이 `sandbox`인 User 모드 풀 | sandbox 풀은 User 모드 |
+| `--node-vm-size $sbxVm --node-count 1` | 8 vCPU / 32 GiB 노드 1대 | 8 vCPU / 32 GiB 이상, 노드 1개 이상 |
+| `--os-sku AzureLinux` | Azure Linux 3 노드 이미지 | Azure Linux 필수 |
+| `--workload-runtime KataVmIsolation` | Pod마다 경량 VM으로 격리하는 Kata 런타임. `kata-vm-isolation` RuntimeClass가 생깁니다 | Kata VM 격리 필수 |
+| `--labels agents.ai.azure.com/sandbox-node=true` | Foundry가 sandbox 노드를 고르는 레이블 | 레이블 필수 |
+| `--ssh-access disabled` | 노드 SSH 비활성(preview 옵션) | 보안 기본값 |
+
+🟢 **실행**
+
+```powershell
+az aks nodepool add -g $rg --cluster-name $aks -n sandbox --mode User `
+  --node-vm-size $sbxVm --node-count 1 --os-sku AzureLinux `
+  --workload-runtime KataVmIsolation `
+  --labels agents.ai.azure.com/sandbox-node=true `
+  --ssh-access disabled --output none
+az aks nodepool list -g $rg --cluster-name $aks -o table
+```
+
+📋 **예상 출력**
+
+2026-12-06 실제 출력:
+
+```text
+WARNING: Argument '--ssh-access' is in preview and under development. Reference and support levels: https://aka.ms/CLI_refstatus
+WARNING: The behavior of this command has been altered by the following extension: aks-preview
+Name       OsType    VmSize            Count    MaxPods    ProvisioningState    Mode
+---------  --------  ----------------  -------  ---------  -------------------  ------
+nodepool1  Linux     Standard_D4ds_v5  1        250        Succeeded            System
+sandbox    Linux     Standard_D8as_v5  1        250        Succeeded            User
+```
+
+sandbox 풀 추가에는 **1분 46초**가 걸렸습니다. 클러스터 생성과 합쳐 약 7분입니다.
+
+🟢 **실행**
+
+sandbox 풀의 런타임, 레이블, 노드 이미지를 확인합니다.
+
+```powershell
+$p = az aks nodepool show -g $rg --cluster-name $aks -n sandbox -o json | ConvertFrom-Json
+[pscustomobject]@{
+  Mode            = $p.mode
+  OsSku           = $p.osSku
+  WorkloadRuntime = $p.workloadRuntime
+  SandboxLabel    = $p.nodeLabels.'agents.ai.azure.com/sandbox-node'
+  SshAccess       = $p.securityProfile.sshAccess
+  NodeImage       = $p.nodeImageVersion
+  State           = $p.provisioningState
+} | Format-List
+```
+
+📋 **예상 출력**
+
+```text
+Mode            : User
+OsSku           : AzureLinux
+WorkloadRuntime : KataVmIsolation
+SandboxLabel    : true
+SshAccess       : Disabled
+NodeImage       : AKSAzureLinux-V3katagen2-202611.13.0
+State           : Succeeded
+```
+
+⚠️ **주의**
+
+`--workload-runtime KataVmIsolation`과 `--ssh-access`는 [01장 1)](01-prerequisites.md#1-도구와-확장-업데이트)에서 설치한 `aks-preview` 확장이 있어야 인식됩니다. `unrecognized arguments` 오류가 나면 확장을 다시 설치합니다. 클러스터 리소스 ID는 03장에서 `az aks show --query id`로 다시 조회하므로 따로 적어 두지 않아도 됩니다.
+
+### 5) BYO AKS 요구사항 검사
 
 👁️ **설명**
 
@@ -241,11 +379,11 @@ All BYO AKS requirement checks passed.
 
 기존 클러스터를 재사용한다면 sandbox 풀이 여러 개일 때 레이블이 붙은 첫 번째 풀(또는 이름이 `sandbox`인 풀)만 검사합니다.
 
-### 5) `kubectl` 권한과 kubeconfig 준비
+### 6) `kubectl` 권한과 kubeconfig 준비
 
 👁️ **설명**
 
-샘플 스크립트는 `--enable-aad --enable-azure-rbac`로 클러스터를 만듭니다. 이 경우 Kubernetes API 접근은 Azure RBAC의 **데이터 평면 역할**로 판단하므로, 구독 Owner라도 `kubectl`이 거부됩니다. 검증용 클러스터에 한해 본인에게 클러스터 범위로 `Azure Kubernetes Service RBAC Cluster Admin`을 할당합니다.
+3)에서 `--enable-aad --enable-azure-rbac`로 클러스터를 만들었습니다. 이 경우 Kubernetes API 접근은 Azure RBAC의 **데이터 평면 역할**로 판단하므로, 구독 Owner라도 `kubectl`이 거부됩니다. 검증용 클러스터에 한해 본인에게 클러스터 범위로 `Azure Kubernetes Service RBAC Cluster Admin`을 할당합니다.
 
 🟢 **실행**
 
@@ -277,13 +415,13 @@ aks-sandbox-21153894-vmss000000     Ready    <none>   5m29s   v1.36.3   true    
 
 ⚠️ **주의**
 
-역할이 반영되기까지 **약 3.5분**이 걸렸습니다. 그 전까지는 다음 오류가 납니다. 기다렸다가 `kubectl get nodes`만 다시 실행하면 됩니다. 운영 환경에서는 필요한 범위와 역할(예: 네임스페이스 범위 Reader)로 좁히세요.
+역할이 반영되기까지 2026-12-05에는 **약 3.5분**, 2026-12-06에는 수 초가 걸렸습니다. 반영 전에는 다음 오류가 납니다. 기다렸다가 `kubectl get nodes`만 다시 실행하면 됩니다. 운영 환경에서는 필요한 범위와 역할(예: 네임스페이스 범위 Reader)로 좁히세요.
 
 ```text
 Error from server (Forbidden): nodes is forbidden: User "<user-upn>" cannot list resource "nodes" in API group "" at the cluster scope: User does not have access to the resource in Azure. Update role assignment to allow access.
 ```
 
-### 6) sandbox 노드 레이블과 RuntimeClass 확인
+### 7) sandbox 노드 레이블과 RuntimeClass 확인
 
 👁️ **설명**
 
@@ -320,7 +458,8 @@ sandbox 노드에는 `agents.ai.azure.com/sandbox-node=true`와 `kubernetes.azur
 ## 완료 체크포인트
 
 - `work\sample`이 커밋 `7f7e4c3`이고, `$repo`가 저장소 루트를 가리킨다.
-- `provision_aks.ps1 -Apply`가 `AKS provisioning complete. Cluster/pool report Succeeded.`로 끝났다.
+- `az aks nodepool list`에서 `nodepool1`(System)과 `sandbox`(User)가 모두 `Succeeded`다.
+- sandbox 풀이 `AzureLinux`, `KataVmIsolation`, 레이블 `agents.ai.azure.com/sandbox-node=true`로 만들어졌다.
 - `Test-AksRequirements.ps1`이 `All BYO AKS requirement checks passed.`를 출력했다.
 - `kubectl get nodes`에서 System 노드 1대와 `SANDBOX-NODE=true`인 노드 1대가 Ready다.
 - `kata-vm-isolation` RuntimeClass가 있다.
@@ -329,10 +468,11 @@ sandbox 노드에는 `agents.ai.azure.com/sandbox-node=true`와 `kubernetes.azur
 
 | 증상 | 확인 명령 | 조치 |
 | --- | --- | --- |
-| `kubectl get nodes`가 `Forbidden ... User does not have access to the resource in Azure` | `az role assignment list --scope $aksId --assignee $me -o table` | Azure RBAC 클러스터는 Owner라도 데이터 평면 역할이 필요합니다. 5)의 역할 할당 후 약 3.5분 기다립니다 |
+| `kubectl get nodes`가 `Forbidden ... User does not have access to the resource in Azure` | `az role assignment list --scope $aksId --assignee $me -o table` | Azure RBAC 클러스터는 Owner라도 데이터 평면 역할이 필요합니다. 6)의 역할 할당 후 최대 약 4분 기다립니다 |
 | `kubectl`이 브라우저 로그인 창을 띄우거나 `devicecode`를 요구한다 | `kubectl config view --minify` | `kubelogin convert-kubeconfig -l azurecli`를 다시 실행해 Azure CLI 토큰을 쓰게 합니다 |
 | `kubectl`이 다른 클러스터를 가리킨다 | `$env:KUBECONFIG`, `kubectl config current-context` | `$env:KUBECONFIG = "$repo\.azure\kubeconfig"`를 다시 설정합니다 |
 | `Test-AksRequirements.ps1`에서 `NodeImage`가 False | `az aks nodepool show -g rg-foundry-byoaks-krc --cluster-name aks-foundry-byoaks-krc -n sandbox --query nodeImageVersion` | `az aks nodepool upgrade --node-image-only`로 sandbox 풀 노드 이미지를 올립니다 |
-| 스크립트가 VM 크기를 고르지 못한다 | `az vm list-skus -l koreacentral --size Standard_D8as_v5 -o table` | 01장 3)의 quota와 SKU 제한을 다시 확인합니다 |
+| `az aks create`/`az aks nodepool add`가 SKU 제한(`SkuNotAvailable`)이나 quota 부족으로 실패한다 | `az vm list-skus -l koreacentral --size Standard_D8as_v5 -o table`, `az vm list-usage -l koreacentral -o table` | 2)의 VM 크기를 제한 없는 같은 사양 크기로 바꾸고, 01장 3)의 quota를 다시 확인합니다 |
+| `az aks nodepool add`가 `unrecognized arguments: --workload-runtime` 또는 `--ssh-access` | `az extension list -o table` | `az extension add --name aks-preview --upgrade`로 확장을 설치합니다 |
 
 이전 모듈: [01. 사전 준비](./01-prerequisites.md) · 다음 모듈: [03. Foundry 프로비저닝](./03-provision-foundry.md)

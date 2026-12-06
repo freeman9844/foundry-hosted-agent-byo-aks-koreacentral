@@ -1000,7 +1000,7 @@ allow-agent365-otlp
 
 | 증상 | 확인 명령 | 조치 |
 | --- | --- | --- |
-| `sbx-*` Pod의 `NODE`가 `<none>`이거나 `RUNTIMECLASS`가 `kata-vm-isolation`이 아니다 | `kubectl get pod <sbx-pod> -n <project-namespace> -o wide` | Pending이면 노드 배정을 기다립니다. sandbox 노드 레이블은 [02장 6)](02-provision-aks.md#6-sandbox-노드-레이블과-runtimeclass-확인)에서 확인합니다 |
+| `sbx-*` Pod의 `NODE`가 `<none>`이거나 `RUNTIMECLASS`가 `kata-vm-isolation`이 아니다 | `kubectl get pod <sbx-pod> -n <project-namespace> -o wide` | Pending이면 노드 배정을 기다립니다. sandbox 노드 레이블은 [02장 7)](02-provision-aks.md#7-sandbox-노드-레이블과-runtimeclass-확인)에서 확인합니다 |
 | 컨트롤러 로그에 `InitializeSnapshotStorage Outcome=Degraded`가 5분마다 반복 | `az storage account show -g rg-foundry-byoaks-krc -n <storage-account> --query publicNetworkAccess` | `Disabled`면 2)의 Blob private endpoint와 사설 DNS 영역을 추가합니다 |
 | 클러스터에서 Blob이 `HTTP 403` | 2)의 `netcheck` | 공용 IP로 해석되면 사설 DNS 영역의 VNet 연결과 DNS zone group을 확인합니다 |
 | 내 PC에서 `az storage blob list`가 실패 | `Get-SessionSnapshot.ps1` 경고 메시지 | 정상입니다. 공용 접근이 막혀 있으니 로그와 메트릭으로 확인합니다 |

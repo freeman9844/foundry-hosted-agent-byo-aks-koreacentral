@@ -202,7 +202,7 @@ Remove-Item Env:\KUBECONFIG, Env:\AZD_ALPHA_ENABLE_AGENTS_BYO_AKS -ErrorAction S
 
 | # | 증상 | 원인 | 해결 | 상세 |
 | --- | --- | --- | --- | --- |
-| 1 | `kubectl get nodes`가 `Forbidden ... User does not have access to the resource in Azure` | 샘플 클러스터가 Azure RBAC(`--enable-azure-rbac`)를 사용하므로 클러스터 생성자라도 Kubernetes 권한이 없음 | `Azure Kubernetes Service RBAC Cluster Admin`(검증용) 또는 필요한 범위의 역할 할당. 반영까지 약 3.5분 대기 | [02장 5)](02-provision-aks.md#5-kubectl-권한과-kubeconfig-준비) |
+| 1 | `kubectl get nodes`가 `Forbidden ... User does not have access to the resource in Azure` | 02장 클러스터가 Azure RBAC(`--enable-azure-rbac`)를 사용하므로 클러스터 생성자라도 Kubernetes 권한이 없음 | `Azure Kubernetes Service RBAC Cluster Admin`(검증용) 또는 필요한 범위의 역할 할당. 반영까지 약 3.5분 대기 | [02장 6)](02-provision-aks.md#6-kubectl-권한과-kubeconfig-준비) |
 | 2 | (예방) 에이전트가 모델을 호출하지 못함 | 에이전트 instance identity에 모델 호출 권한이 자동으로 부여되지 않음 | 첫 호출 전에 Foundry 계정 범위로 `Cognitive Services OpenAI User` 할당. 이번에는 미리 할당해 오류 없이 약 50초 뒤 첫 호출 성공 | [04장 3)](04-deploy-invoke-agent.md#3-모델-권한-부여) |
 | 3 | `foundry-controller` 로그에 `InitializeSnapshotStorage Outcome=Degraded`가 5분마다 반복, 자동 일시 중지가 동작하지 않음 | 조직 Azure Policy(Modify 효과)가 Storage `publicNetworkAccess`를 `Disabled`로 강제, private endpoint 없음 → 클러스터에서 Blob 호출 시 403 | AKS VNet에 Blob private endpoint와 `privatelink.blob.core.windows.net` DNS 영역 연결. 다음 재시도에서 `Succeeded` | [05장 V2](05-verify-byo-aks.md#첫-시도-스냅샷-storage-초기화-실패) |
 | 4 | 내 PC에서 `az storage blob list`로 스냅샷 Blob을 조회하면 네트워크 규칙으로 차단됨 | Storage 공용 접근이 `Disabled` (3번과 같은 정책). 의도된 동작 | 컨트롤러·node-agent 로그와 Blob `Transactions` 메트릭으로 확인(`Get-SessionSnapshot.ps1`) | [05장 V2](05-verify-byo-aks.md#확인-도구-get-sessionsnapshotps1) |
