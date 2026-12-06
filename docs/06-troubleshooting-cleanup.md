@@ -211,5 +211,7 @@ Remove-Item Env:\KUBECONFIG, Env:\AZD_ALPHA_ENABLE_AGENTS_BYO_AKS -ErrorAction S
 | 7 | PowerShell에서 `azd ai agent invoke ... \| Select-Object -First N`으로 출력을 줄이면 응답 일부가 보이지 않음 | 파이프라인이 앞부분만 받고 종료되면서 azd 출력이 끊김 | `azd ... *> file`로 파일에 저장한 뒤 확인 | [04장 트러블슈팅](04-deploy-invoke-agent.md#트러블슈팅) |
 | 8 | Windows `az.cmd`에서 `--query`의 JMESPath 인용이 깨짐 | `cmd.exe`를 거치며 따옴표·특수문자가 해석됨 | `-o json \| ConvertFrom-Json`으로 받아 PowerShell에서 필터링 | [01장 3)](01-prerequisites.md#3-권한-quota-리전-가용성-확인) |
 | 9 | `azd down`이 `409 RequestConflict ... provisioning state is not terminal`로 실패 | 프로젝트·계정 삭제가 비동기로 진행 중 | `provisioningState`가 사라질 때까지 기다린 뒤 `azd down --purge --force` 재실행 | [2)](#2-azd-down으로-전체-삭제) |
+| 10 | 같은 azd 환경 이름으로 다시 배포하면 `azd deploy`가 `409 ... workspace identity changed`, 정리 후에도 호출이 `404 ... Subdomain does not map to a resource` | 계정 이름이 azd 환경 이름·구독·리전으로 정해져 purge한 이전 계정과 같은 이름·서브도메인이 됨. 이전 에이전트와 라우팅이 남아 있음 | 이전 실습을 정리한 뒤에는 **새 azd 환경 이름**으로 다시 만듭니다(재검증 때 `byoaks-krc-eg` 사용) | [04장 트러블슈팅](04-deploy-invoke-agent.md#트러블슈팅) |
+| 11 | egress 정책을 Enforced로 바꾼 뒤 에이전트 호출이 `egress_policy_denied`(HTTP 403) | 같은 계정의 모델 엔드포인트(`/openai/v1/chat/completions`)와 텔레메트리 호스트도 기본 Deny 대상 | Audit의 App Insights egress 결정 기록으로 필요한 호스트를 찾아 허용 규칙 추가 후 새 세션으로 호출 | [05장 V5](05-verify-byo-aks.md#5-v5-에이전트-egress-통제-audit--enforced) |
 
 이전 모듈: [05. BYO AKS 추가 검증](./05-verify-byo-aks.md) · 다음 모듈: [00. 개요](../README.md)

@@ -347,6 +347,8 @@ azd ai agent monitor --session-id <session-id> --type console --tail 100
 | 에이전트가 모델을 호출하지 못한다(권한 오류) | `az role assignment list --assignee $principal --all -o table` | 3)의 `Cognitive Services OpenAI User` 할당을 확인하고 1\~2분 뒤 다시 호출합니다 |
 | `doctor`에 `(✗)` 항목이 있다 | `azd ai agent doctor` | 실패한 항목의 메시지대로 환경 변수, 역할, 에이전트 상태를 고칩니다 |
 | 출력 일부가 보이지 않는다 | `azd ai agent invoke ... *> invoke.log` | `\| Select-Object -First N`으로 자르면 azd 출력이 끊깁니다. 파일로 저장한 뒤 확인합니다 |
+| `azd deploy`가 `409 ... The project workspace identity changed during version creation` | `azd env list`, 계정 이름이 이전 실습과 같은지 확인 | 삭제·purge한 이전 실습과 **같은 azd 환경 이름**으로 다시 만들면 계정·프로젝트 이름이 같아져 이전 에이전트가 남아 있을 수 있습니다. **새 azd 환경 이름**(`azd env new <새 이름>`)으로 다시 프로비저닝하는 것이 가장 확실합니다 |
+| 배포는 성공했는데 호출이 `404 ... Subdomain does not map to a resource` | `azd ai agent show` | 위와 같은 같은 이름 재생성에서 15분 넘게 계속되었습니다. 기다리지 말고 리소스를 정리한 뒤 새 azd 환경 이름으로 다시 만듭니다 |
 | 첫 호출이 30초 이상 걸린다 | 출력의 `Platform latency (cold)` | 정상입니다. 새 sandbox를 띄우는 `infra` 시간이 대부분입니다 |
 
 이전 모듈: [03. Foundry 프로비저닝](./03-provision-foundry.md) · 다음 모듈: [05. BYO AKS 추가 검증](./05-verify-byo-aks.md)

@@ -1,6 +1,6 @@
-# 05. BYO AKS 추가 검증 — Kata 배치, 세션 스냅샷, App Insights, 스케일링
+# 05. BYO AKS 추가 검증 — Kata 배치, 세션 스냅샷, App Insights, 스케일링, egress 통제
 
-> 기본 배포와 호출이 동작하는 것을 확인했으니, 이번에는 "내 AKS에서 돌린다"는 점이 실제로 어떤 의미인지 4가지 관점(V1\~V4)에서 확인합니다. 각 검증은 이 저장소의 확인 스크립트와 `kubectl`, `az` 명령으로 근거를 남깁니다.
+> 기본 배포와 호출이 동작하는 것을 확인했으니, 이번에는 "내 AKS에서 돌린다"는 점이 실제로 어떤 의미인지 5가지 관점(V1\~V5)에서 확인합니다. 각 검증은 이 저장소의 확인 스크립트와 `kubectl`, `az` 명령으로 근거를 남깁니다.
 >
 > 공식 문서: [Hosted agents on your own AKS cluster (preview)](https://learn.microsoft.com/en-us/azure/foundry/agents/concepts/hosted-agent-own-aks)
 
@@ -14,6 +14,7 @@
 - Storage 공용 접근이 막힌 구독에서 Blob private endpoint가 왜 필요한지 설명할 수 있습니다.
 - 호출 trace를 App Insights에서 플랫폼 span과 컨테이너 span으로 나누어 읽을 수 있습니다.
 - sandbox 노드 풀 확장·축소가 세션에 주는 영향을 설명할 수 있습니다.
+- egress 정책을 Audit에서 Enforced로 바꾸며 허용·차단을 확인하고, 에이전트에 필요한 호스트를 찾아 허용할 수 있습니다.
 
 | ID | 질문 | 판정 |
 |---|---|---|
@@ -21,10 +22,11 @@
 | V2 | 유휴 세션이 Storage에 스냅샷으로 저장되고 복원되는가? | ✅ 통과 (Blob private endpoint 추가 후) |
 | V3 | 호출 trace가 App Insights에 남는가? | ✅ 통과 |
 | V4 | sandbox 노드 풀을 늘리고 줄이면 어떻게 되는가? | ✅ 통과 (주의사항 있음) |
+| V5 | egress 정책으로 에이전트의 외부 호출을 기록(Audit)하고 차단(Enforced)할 수 있는가? | ✅ 통과 (모델·텔레메트리 호스트 허용 필요) |
 
 ## 예상 소요 시간
 
-60분 (V2의 유휴 대기 약 16분, private endpoint 생성 약 3분, V4의 확장 134초·축소 314초 포함)
+85분 (V2의 유휴 대기 약 16분, private endpoint 생성 약 3분, V4의 확장 134초·축소 314초, V5의 배포 2회와 App Insights 수집 대기 포함)
 
 ## 시작 전 상태
 
@@ -40,7 +42,7 @@
 |------|------|
 | 🟢 **실행** | 직접 입력하거나 수행하는 단계 |
 | 👁️ **설명** | 왜 이 단계를 하는지 이해하기 위한 읽기 전용 안내 |
-| 📋 **예상 출력** | 2026-12-05 검증 때 실제로 나온 출력(가림 처리)이며, 결과를 비교하는 기준 |
+| 📋 **예상 출력** | 2026-12-05(V5는 2026-12-06) 검증 때 실제로 나온 출력(가림 처리)이며, 결과를 비교하는 기준 |
 | ⚠️ **주의** | 비용, 순서, 권한, 해석 제한 안내 |
 
 
@@ -50,6 +52,7 @@
 2. V2: 스냅샷 Storage 초기화 상태를 확인하고, 필요하면 Blob private endpoint를 추가한 뒤 일시 중지·재개를 관찰합니다.
 3. V3: App Insights에서 호출 trace를 조회합니다.
 4. V4: sandbox 노드 풀을 1→2→1로 조정하며 세션 배치와 축소 영향을 확인합니다.
+5. V5: egress 정책을 Audit → Enforced로 바꾸며 허용·차단을 확인하고, 에이전트에 필요한 호스트를 허용합니다.
 
 ## 0. 새 셸에서 상태 복구 (선택)
 
@@ -605,6 +608,380 @@ Operation=Snapshot Outcome=OwnerLostRecorded FailureReason=OwnerLost ... NodeNam
 - 클라이언트는 503을 받으면 `--new-session`(새 세션)으로 재시도하도록 만듭니다.
 - 이 축소 테스트는 스냅샷 Storage가 아직 초기화되지 않은 상태(V2의 private endpoint 추가 전)에서 진행했습니다. 스냅샷은 일시 중지 시점에만 만들어지므로, 스냅샷이 동작하더라도 한 번도 일시 중지되지 않은 활성 세션은 노드와 함께 상태를 잃을 것으로 보입니다. 이 경우는 따로 검증하지 않았습니다.
 
+### 5) V5. 에이전트 egress 통제 (Audit → Enforced)
+
+👁️ **설명**
+
+sandbox 노드마다 `foundry-egress-proxy` DaemonSet이 떠 있습니다(V4의 DaemonSet 목록 참고). 세션 Pod에서 나가는 HTTP(S) 요청은 이 프록시를 거치고, 프록시는 **에이전트 버전에 연결된 RAI 정책의 `egressPolicy`**로 요청마다 허용·거부를 결정합니다. 이 절에서는 GitHub API(`api.github.com`)만 허용하는 정책을 만들고 다음 순서로 결과를 비교합니다.
+
+| 단계 | 정책 | 기대 결과 |
+|---|---|---|
+| 5-1 기준선 | 없음 | 두 호스트 모두 HTTP 200 |
+| 5-2, 5-3 Audit | GitHub만 허용, 기본 Deny, `Audit` | 두 호스트 모두 200, `example.com`은 "거부했을 요청"으로 기록 |
+| 5-4 Enforced | 같은 규칙, `Enforced` | `api.github.com` 200, `example.com` HTTP 403 |
+| 5-5 필수 호스트 허용 | 모델·텔레메트리 호스트 추가 | 에이전트 응답과 텔레메트리 정상 |
+
+판정 근거는 세 군데에서 모읍니다. 세션 Pod 안에서 직접 보낸 요청의 HTTP 상태, 프록시 로그, 그리고 App Insights `dependencies`에 남는 **요청별 egress 결정**입니다.
+
+⚠️ **주의**
+
+- 정책은 **세션이 시작될 때** 적용됩니다. 실행 중인 세션은 바뀐 정책을 다시 읽지 않으니, 정책이나 에이전트 버전을 바꾼 뒤에는 항상 `--new-session`으로 새 세션을 만들어 확인합니다.
+- 5-4에서 Enforced로 바꾸면 **에이전트 자신의 모델 호출도 막혀** 응답이 실패합니다. 이것도 이 절에서 확인할 결과이니 5-5까지 이어서 진행하세요.
+- 이 절의 📋 출력은 2026-12-06 같은 구성으로 Korea Central에 다시 배포한 환경에서 얻었습니다. 계정·테넌트 등 식별자는 가렸습니다.
+- 참고: [Control where your hosted agent connects with network egress (Foundry Blog)](https://devblogs.microsoft.com/foundry/egress-controls-hosted-agent/), [Govern hosted agent egress with Azure Policy](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/govern-hosted-agent-egress-azure-policy)
+
+#### 5-1. 기준선 — 정책 없이 외부 호출
+
+👁️ **설명**
+
+세션 Pod의 `agent` 컨테이너 안에서 Python으로 두 주소를 호출해 봅니다. `api.github.com`은 나중에 허용할 호스트이고, `example.com`은 허용 목록에 없는 호스트입니다. 먼저 세션 Pod의 환경 변수에 프록시 설정이 있는지도 봅니다.
+
+🟢 **실행**
+
+```powershell
+$ns  = '<project-namespace>'
+$pod = (kubectl get pods -n $ns --sort-by=.metadata.creationTimestamp -o name |
+    Where-Object { $_ -like 'pod/sbx-*' } | Select-Object -Last 1) -replace '^pod/', ''
+$pod
+kubectl exec -n $ns $pod -c agent -- env |
+    Select-String '^(HTTPS?_PROXY|https?_proxy|NO_PROXY|SSL_CERT_FILE|REQUESTS_CA_BUNDLE|NODE_EXTRA_CA_CERTS|GRPC_DEFAULT_SSL_ROOTS_FILE_PATH)='
+
+$probe = @'
+import urllib.request, urllib.error
+for label, url in [("allowed", "https://api.github.com/zen"), ("denied", "https://example.com/")]:
+    req = urllib.request.Request(url, headers={"User-Agent": "byoaks-egress-probe"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            print(f"{label:8} {url:28} HTTP {r.status}")
+    except urllib.error.HTTPError as e:
+        print(f"{label:8} {url:28} HTTP {e.code} {e.read(200)!r}")
+    except Exception as e:
+        print(f"{label:8} {url:28} {type(e).__name__}: {e}")
+'@
+$probe | kubectl exec -i -n $ns $pod -c agent -- /app/user_agent/.venv/bin/python -
+```
+
+📋 **예상 출력**
+
+```text
+sbx-8c50cc4bd7564db1863a60809a-b276d422ee9938cf8eed31facdb2cnfp
+SSL_CERT_FILE=/var/run/foundry/trust/ca-bundle.pem
+REQUESTS_CA_BUNDLE=/var/run/foundry/trust/ca-bundle.pem
+NODE_EXTRA_CA_CERTS=/var/run/foundry/trust/ca-bundle.pem
+GRPC_DEFAULT_SSL_ROOTS_FILE_PATH=/var/run/foundry/trust/ca-bundle.pem
+allowed  https://api.github.com/zen   HTTP 200
+denied   https://example.com/         HTTP 200
+```
+
+- `HTTP_PROXY` 같은 프록시 변수는 **없습니다.** 대신 플랫폼이 주입한 CA 번들 경로가 4개 런타임(OpenSSL, Python requests, Node.js, gRPC)에 지정되어 있습니다. 앱이 프록시를 의식하지 않아도 트래픽이 투명하게 가로채지고, 프록시가 TLS를 풀어 검사할 수 있도록 프록시 CA를 신뢰하게 만든 구조입니다.
+- `kubectl exec`로 실행한 프로세스도 같은 경로로 나갑니다. 아래 App Insights 결정 기록에 이 probe 요청이 그대로 남습니다.
+
+⚠️ **주의**
+
+에이전트 코드에서 CA 번들을 직접 지정하거나(`verify=` 등) 자체 인증서 저장소를 쓰면 TLS 검사 단계에서 인증서 오류가 날 수 있습니다. 위 환경 변수를 덮어쓰지 마세요.
+
+#### 5-2. egress 정책 만들기 (Audit)
+
+👁️ **설명**
+
+egress 정책은 Foundry 계정의 RAI 정책(`Microsoft.CognitiveServices/accounts/raiPolicies`) 안에 `egressPolicy`로 들어갑니다. RAI 정책이므로 `contentFilters`가 반드시 있어야 합니다. 아래 함수는 기본 콘텐츠 필터(Microsoft.DefaultV2와 같은 Medium 수준)에 egress 규칙을 붙인 본문을 만들어 `az rest`로 PUT합니다.
+
+- 규칙: `ruleType: Fqdn`, `match.host`(필수, `*.contoso.com` 같은 와일드카드 가능), `match.path`(선택), `action.actionType`(`Allow` 등)
+- `host`에 `https://`나 경로를 넣으면 `InvalidEgressRuleHost`로 거부됩니다.
+- `mode`: `Audit`(기록만) 또는 `Enforced`(차단), `defaultAction`: 규칙에 맞지 않는 요청의 기본 처리
+
+🟢 **실행**
+
+```powershell
+$acct    = '<foundry-account>'
+$sub     = az account show --query id -o tsv
+$raiBase = "https://management.azure.com/subscriptions/$sub/resourceGroups/rg-foundry-byoaks-krc/providers/Microsoft.CognitiveServices/accounts/$acct/raiPolicies"
+
+function New-EgressRule($Name, $HostName, $Path) {
+    $match = [ordered]@{ host = $HostName }
+    if ($Path) { $match.path = $Path }
+    [ordered]@{ name = $Name; ruleType = 'Fqdn'; match = $match; action = @{ actionType = 'Allow' } }
+}
+
+function Set-EgressPolicy($PolicyName, $Mode, $Rules) {
+    $filters = foreach ($src in 'Prompt', 'Completion') {
+        foreach ($n in 'Hate', 'Sexual', 'Violence', 'Selfharm') {
+            [ordered]@{ name = $n; blocking = $true; enabled = $true; severityThreshold = 'Medium'; source = $src }
+        }
+        if ($src -eq 'Prompt') { [ordered]@{ name = 'Jailbreak'; blocking = $true; enabled = $true; source = 'Prompt' } }
+    }
+    $body = @{ properties = [ordered]@{
+        basePolicyName = 'Microsoft.DefaultV2'; mode = 'Blocking'; contentFilters = @($filters)
+        egressPolicy   = [ordered]@{ mode = $Mode; defaultAction = 'Deny'; rules = @($Rules) }
+    } }
+    $file = Join-Path $env:TEMP "$PolicyName.json"
+    [IO.File]::WriteAllText($file, ($body | ConvertTo-Json -Depth 10))
+    az rest --method put --url "$raiBase/$($PolicyName)?api-version=2026-09-01" `
+        --headers 'Content-Type=application/json' --body "@$file" --query 'properties.egressPolicy' -o json
+}
+
+Set-EgressPolicy egress-audit Audit @(New-EgressRule allow-github-api api.github.com)
+```
+
+📋 **예상 출력**
+
+```json
+{
+  "defaultAction": "Deny",
+  "mode": "Audit",
+  "rules": [
+    {
+      "action": {
+        "actionType": "Allow"
+      },
+      "match": {
+        "host": "api.github.com"
+      },
+      "name": "allow-github-api",
+      "ruleType": "Fqdn"
+    }
+  ]
+}
+```
+
+#### 5-3. 에이전트 버전에 정책 연결하고 Audit 관찰
+
+👁️ **설명**
+
+RAI 정책은 **에이전트 버전**에 연결됩니다. `azure.yaml`의 에이전트 서비스에 `policies`를 넣고 `azd deploy`하면, azd가 새 버전을 만들면서 정책 ID를 `rai_config.rai_policy_name`으로 넣어 줍니다. 정책 ID는 계정 이름까지 포함한 전체 ARM ID여야 합니다.
+
+🟢 **실행**
+
+`work\sample\azure.yaml`의 `agent-framework-agent-basic-responses-byoaks` 서비스에서 `name:` 줄 바로 아래에 다음을 추가합니다(들여쓰기는 `name:`과 같게).
+
+```yaml
+    name: agent-framework-agent-basic-responses-byoaks
+    policies:
+      - type: rai_policy
+        raiPolicyName: /subscriptions/<subscription-id>/resourceGroups/rg-foundry-byoaks-krc/providers/Microsoft.CognitiveServices/accounts/<foundry-account>/raiPolicies/egress-audit
+```
+
+배포하고, 새 버전에 정책이 들어갔는지 데이터 평면 API로 확인한 뒤 새 세션을 만듭니다.
+
+🟢 **실행**
+
+```powershell
+azd deploy agent-framework-agent-basic-responses-byoaks --no-prompt
+
+$agent = 'agent-framework-agent-basic-responses-byoaks'
+$ver   = azd env get-value AGENT_AGENT_FRAMEWORK_AGENT_BASIC_RESPONSES_BYOAKS_VERSION
+$tok   = az account get-access-token --resource https://ai.azure.com --query accessToken -o tsv
+$proj  = "https://$acct.services.ai.azure.com/api/projects/byoaks-krc"
+"version $ver"
+(Invoke-RestMethod -Headers @{ Authorization = "Bearer $tok" } -Uri "$proj/agents/$agent/versions/$($ver)?api-version=v1").definition.rai_config
+
+azd ai agent invoke --new-session "Reply with exactly: EGRESS-AUDIT-OK"
+kubectl get pods -n $ns --sort-by=.metadata.creationTimestamp `
+    -o 'custom-columns=NAME:.metadata.name,TRAFFIC-INSPECTION:.metadata.labels.agents\.ai\.azure\.com/traffic-inspection'
+```
+
+📋 **예상 출력**
+
+```text
+SUCCESS: Your application was deployed to Azure in 2 minutes 8 seconds.
+version 2
+
+rai_policy_name
+---------------
+/subscriptions/<subscription-id>/resourceGroups/rg-foundry-byoaks-krc/providers/Microsoft.CognitiveServices/accounts/<foundry-account>/raiPolicies/egress-audit
+
+[agent-framework-agent-basic-responses-byoaks] EGRESS-AUDIT-OK
+
+NAME                                                              TRAFFIC-INSPECTION
+foundry-project-bc13ff5d3cc115bac643a1bd-28b0c0edc295-9ff9l89mr   <none>
+sbx-8c50cc4bd7564db1863a60809a-b276d422ee9938cf8eed31facdb2cnfp   Partial
+sbx-06e962665fa842d29d34036350-df22d3d764ac5038b5c885ca172q95jq   Full
+```
+
+정책 없는 버전 1의 세션 Pod는 `traffic-inspection: Partial`, egress 정책이 붙은 버전 2의 새 세션 Pod는 `Full`입니다. 같은 이미지라도 버전마다 새 Pod 템플릿이 만들어집니다.
+
+🟢 **실행**
+
+새 세션 Pod(목록의 마지막 `sbx-*`)에서 5-1의 probe를 다시 실행하고, 프록시 로그를 봅니다.
+
+```powershell
+$pod = (kubectl get pods -n $ns --sort-by=.metadata.creationTimestamp -o name |
+    Where-Object { $_ -like 'pod/sbx-*' } | Select-Object -Last 1) -replace '^pod/', ''
+$probe | kubectl exec -i -n $ns $pod -c agent -- /app/user_agent/.venv/bin/python -
+kubectl logs -n foundry-system ds/foundry-egress-proxy --since=10m | Select-String 'egress_policy_denied'
+```
+
+📋 **예상 출력**
+
+```text
+allowed  https://api.github.com/zen   HTTP 200
+denied   https://example.com/         HTTP 200
+{"timestamp":"2026-12-06T05:23:08.215173Z","level":"Information","serviceName":"foundry-egress-proxy",...,"message":"Egress Proxy audited request: egress_policy_denied. enforcementMode: AUDIT, outcome: Passthrough, deniedRequestCount: 1.",...}
+```
+
+Audit에서는 두 호스트 모두 통과합니다. 프록시 stdout은 요청별이 아니라 "감사 거부가 있었다"는 요약(`deniedRequestCount`)만 남기므로, 어떤 요청이었는지는 App Insights에서 확인합니다.
+
+🟢 **실행**
+
+```powershell
+$app = azd env get-value AZURE_APPLICATION_INSIGHTS_APP_ID
+$q = @(
+    "dependencies"
+    "| where timestamp > ago(30m) and name startswith 'Network egress decision'"
+    "| extend cd = parse_json(tostring(customDimensions))"
+    "| where tostring(cd.data) !contains '/storage/'"
+    "| project timestamp, decision = tostring(cd.effectiveDecision), reason = tostring(cd.decisionReasonCode), rule = tostring(cd.matchedRule), request = tostring(cd.data)"
+    "| order by timestamp asc"
+) -join ' '
+(az monitor app-insights query --app $app --analytics-query $q -o json | ConvertFrom-Json).tables[0].rows |
+    ForEach-Object { '{0:HH:mm:ss} | {1} | {2} | {3} | {4}' -f ([datetime]$_[0]).ToUniversalTime(), $_[1], $_[2], $_[3], ($_[4] -replace '\?.*', '') }
+```
+
+📋 **예상 출력**
+
+수집 지연으로 호출 2, 3분 뒤에 나타납니다. probe는 두 번 실행했습니다.
+
+```text
+05:23:08 | AuditWouldDeny | AuditWouldDefaultDeny |  | POST https://<foundry-account>.services.ai.azure.com/openai/v1/chat/completions
+05:23:09 | AuditWouldDeny | AuditWouldDefaultDeny |  | POST https://agent365.svc.cloud.microsoft/observabilityService/tenants/<tenant-id>/otlp/agents/<agent-id>/traces
+05:23:17 | AuditWouldDeny | AuditWouldDefaultDeny |  | GET https://settings.sdk.monitor.azure.com/AzMonSDKDynamicConfiguration
+05:23:17 | AuditWouldDeny | AuditWouldDefaultDeny |  | GET https://settings.sdk.monitor.azure.com/AzMonSDKDynamicConfigurationChanges
+05:23:20 | AuditWouldDeny | AuditWouldDefaultDeny |  | POST https://westus-0.in.applicationinsights.azure.com//v2.1/track
+05:23:25 | Allow | MatchedAllowRule | allow-github-api | GET https://api.github.com/zen
+05:23:25 | AuditWouldDeny | AuditWouldDefaultDeny |  | GET https://example.com/
+05:23:55 | Allow | MatchedAllowRule | allow-github-api | GET https://api.github.com/zen
+05:23:55 | AuditWouldDeny | AuditWouldDefaultDeny |  | GET https://example.com/
+```
+
+- probe의 `api.github.com`은 `MatchedAllowRule`, `example.com`은 `AuditWouldDeny`로 기록되었습니다.
+- **probe 외의 요청도 보입니다.** 에이전트가 보낸 모델 호출(`/openai/v1/chat/completions`), Agent 365 OTLP trace, Azure Monitor SDK 설정 조회, App Insights 수집까지 모두 `AuditWouldDeny`입니다. Enforced로 바꾸면 이 요청들이 모두 막힌다는 뜻입니다. **Audit의 목적이 바로 이 목록을 미리 얻는 것입니다.**
+- KQL에서 뺀 `/api/projects/<project>/storage/...` 요청(대화 저장·조회)은 플랫폼 규칙 `foundry-token-injection`(`MatchedTransformRule`)으로 허용되므로 따로 허용할 필요가 없습니다.
+
+#### 5-4. Enforced로 전환
+
+👁️ **설명**
+
+같은 규칙으로 `Enforced` 정책을 따로 만들고, 새 버전에 연결합니다. Audit 버전을 그대로 두면 문제가 생겼을 때 되돌리기 쉽습니다.
+
+🟢 **실행**
+
+```powershell
+Set-EgressPolicy egress-enforced Enforced @(New-EgressRule allow-github-api api.github.com)
+```
+
+`azure.yaml`의 `raiPolicyName` 끝을 `raiPolicies/egress-enforced`로 바꾼 뒤 배포하고 새 세션을 만듭니다.
+
+🟢 **실행**
+
+```powershell
+azd deploy agent-framework-agent-basic-responses-byoaks --no-prompt
+azd env get-value AGENT_AGENT_FRAMEWORK_AGENT_BASIC_RESPONSES_BYOAKS_VERSION
+azd ai agent invoke --new-session "Reply with exactly: EGRESS-ENFORCED-OK"
+```
+
+📋 **예상 출력**
+
+버전은 3이 되고, 호출은 **실패합니다**(오류는 읽기 쉽게 줄을 나누고 일부 생략했습니다).
+
+```text
+3
+ERROR: agent failed (server_error): ("<class 'agent_framework_openai._chat_completion_client.OpenAIChatCompletionClient'> service failed to complete the prompt:
+Error code: 403 - {'title': 'BYO AKS Egress Proxy policy denied the request', 'status': 403,
+'detail': 'The effective Pod egress policy denied this request before forwarding it to the destination.', 'code': 'egress_policy_denied',
+'source': 'BYO AKS Egress Proxy', 'method': 'POST', 'host': '<foundry-account>.services.ai.azure.com', 'path': '/openai/v1/chat/completions',
+'decisionSource': 'default', 'matchedRule': None, 'defaultAction': 'DENY', 'enforcementMode': 'ENFORCED', ...}
+```
+
+**에이전트의 모델 호출이 egress 정책에 막혔습니다.** 같은 계정의 모델 엔드포인트라도 자동으로 허용되지 않습니다(대화 저장용 `/api/projects/...`만 플랫폼 규칙으로 허용). 403 본문에 막힌 `host`·`path`와 `decisionSource: default`(기본 Deny로 거부)가 들어 있어 원인을 바로 알 수 있습니다.
+
+🟢 **실행**
+
+호출은 실패했지만 세션 Pod는 만들어졌습니다. 새 Pod가 버전 3 템플릿인지 확인하고 probe를 실행합니다.
+
+```powershell
+$pod = (kubectl get pods -n $ns --sort-by=.metadata.creationTimestamp -o name |
+    Where-Object { $_ -like 'pod/sbx-*' } | Select-Object -Last 1) -replace '^pod/', ''
+kubectl get pod -n $ns $pod -o jsonpath='{.metadata.labels.agents\.ai\.azure\.com/template}'; ''
+$probe | kubectl exec -i -n $ns $pod -c agent -- /app/user_agent/.venv/bin/python -
+kubectl logs -n foundry-system ds/foundry-egress-proxy --since=10m | Select-String 'rejected request'
+```
+
+📋 **예상 출력**
+
+```text
+tpl-agent-framework-ag-3-4da847a941256ec7bd86fe09d2918e6b
+allowed  https://api.github.com/zen   HTTP 200
+denied   https://example.com/         HTTP 403 b'{"title":"BYO AKS Egress Proxy policy denied the request","status":403,"detail":"The effective Pod egress policy denied this request before forwarding it to the destination.","code":"egress_policy_den'
+{"timestamp":"2026-12-06T05:32:47.8772927Z","level":"Warning","serviceName":"foundry-egress-proxy",...,"message":"Egress Proxy rejected request: egress_policy_denied. Check the effective Pod policy rules and default action. statusCode: 403.",...}
+```
+
+템플릿 이름의 `-3-`이 버전 번호입니다. 허용 호스트는 200, 그 외 호스트는 **프록시가 직접 403을 돌려줍니다**(요청은 목적지에 도달하지 않음). 5-3의 App Insights 명령을 다시 실행하면 같은 요청들이 이번에는 `Deny | DefaultDeny`로 기록됩니다.
+
+```text
+05:32:47 | Deny | DefaultDeny |  | POST https://<foundry-account>.services.ai.azure.com/openai/v1/chat/completions
+05:32:48 | Deny | DefaultDeny |  | POST https://agent365.svc.cloud.microsoft/observabilityService/tenants/<tenant-id>/otlp/agents/<agent-id>/traces
+05:32:51 | Deny | DefaultDeny |  | GET https://settings.sdk.monitor.azure.com/AzMonSDKDynamicConfigurationChanges
+05:33:01 | Deny | DefaultDeny |  | POST https://westus-0.in.applicationinsights.azure.com//v2.1/track
+05:33:29 | Allow | MatchedAllowRule | allow-github-api | GET https://api.github.com/zen
+05:33:29 | Deny | DefaultDeny |  | GET https://example.com/
+```
+
+#### 5-5. 에이전트에 필요한 호스트 허용
+
+👁️ **설명**
+
+5-3의 Audit 결과에서 거부 예정이던 호스트 중 에이전트 동작에 필요한 것을 허용 규칙으로 추가합니다. 이번에는 **에이전트 버전을 새로 만들지 않고** 같은 정책(`egress-enforced`)만 고칩니다. 버전 3은 정책을 ID로 참조하므로, 고친 정책은 다음에 시작하는 세션부터 적용됩니다.
+
+| 규칙 | 호스트(경로) | 용도 |
+|---|---|---|
+| `allow-foundry-model` | `<foundry-account>.services.ai.azure.com` (`/openai/*`) | 모델 호출 |
+| `allow-appinsights-ingest` | `*.in.applicationinsights.azure.com` | App Insights 수집(지역 endpoint가 바뀔 수 있어 와일드카드) |
+| `allow-azmon-sdk-settings` | `settings.sdk.monitor.azure.com` | Azure Monitor SDK 동적 설정 |
+| `allow-agent365-otlp` | `agent365.svc.cloud.microsoft` | Agent 365 관측 trace |
+
+🟢 **실행**
+
+```powershell
+Set-EgressPolicy egress-enforced Enforced @(
+    New-EgressRule allow-github-api api.github.com
+    New-EgressRule allow-foundry-model "$acct.services.ai.azure.com" '/openai/*'
+    New-EgressRule allow-appinsights-ingest '*.in.applicationinsights.azure.com'
+    New-EgressRule allow-azmon-sdk-settings settings.sdk.monitor.azure.com
+    New-EgressRule allow-agent365-otlp agent365.svc.cloud.microsoft
+) | ConvertFrom-Json | ForEach-Object { $_.rules.name }
+azd ai agent invoke --new-session "Reply with exactly: EGRESS-ENFORCED-FULL-OK"
+```
+
+📋 **예상 출력**
+
+```text
+allow-github-api
+allow-foundry-model
+allow-appinsights-ingest
+allow-azmon-sdk-settings
+allow-agent365-otlp
+[agent-framework-agent-basic-responses-byoaks] EGRESS-ENFORCED-FULL-OK
+```
+
+2, 3분 뒤 5-3의 App Insights 명령을 다시 실행하면, 이번 세션의 요청이 모두 새 규칙으로 허용된 것이 보입니다.
+
+```text
+05:39:50 | Allow | MatchedAllowRule | allow-foundry-model | POST https://<foundry-account>.services.ai.azure.com/openai/v1/chat/completions
+05:39:52 | Allow | MatchedAllowRule | allow-agent365-otlp | POST https://agent365.svc.cloud.microsoft/observabilityService/tenants/<tenant-id>/otlp/agents/<agent-id>/traces
+05:39:54 | Allow | MatchedAllowRule | allow-azmon-sdk-settings | GET https://settings.sdk.monitor.azure.com/AzMonSDKDynamicConfigurationChanges
+05:39:55 | Allow | MatchedAllowRule | allow-azmon-sdk-settings | GET https://settings.sdk.monitor.azure.com/AzMonSDKDynamicConfiguration
+05:40:04 | Allow | MatchedAllowRule | allow-appinsights-ingest | POST https://westus-0.in.applicationinsights.azure.com//v2.1/track
+```
+
+**판정: ✅ 통과.** Audit에서는 허용 목록 밖 요청이 통과하면서 `AuditWouldDeny`로 기록되고, Enforced에서는 같은 요청이 프록시에서 HTTP 403으로 차단됩니다. 허용 규칙(`api.github.com`)은 두 모드 모두 200입니다. 프록시 로그와 App Insights 결정 기록으로 AKS 쪽 근거를 남길 수 있습니다.
+
+⚠️ **주의**
+
+- **Enforced 전에 반드시 Audit으로 필요한 호스트를 수집하세요.** 이번 검증에서는 모델 호출과 텔레메트리 호스트까지 기본 Deny에 걸렸습니다. 텔레메트리 호스트만 막히면 응답은 정상이지만 trace가 조용히 사라집니다.
+- 정책 수정은 **새 세션부터** 적용됩니다. 5-4에서 정책이 없어 배포가 실패했을 때 이전 버전(Audit)으로 만들어진 세션은 정상 응답했습니다. 판정 전에 버전 번호와 세션 Pod의 템플릿 이름(`tpl-...-<버전>-...`)을 확인하세요.
+- `raiPolicyName`에 존재하지 않는 정책을 지정하면 `azd deploy`가 `The RAI policy '...' was not found`(HTTP 400)로 실패하고, 새 버전이 만들어지지 않습니다.
+- Audit은 Deny 결정만 기록으로 바꿉니다. Transform·Rewrite 규칙은 Audit에서도 실제로 적용됩니다.
+
 ## 완료 체크포인트
 
 | ID | 확인 기준 | 2026-12-05 결과 |
@@ -613,9 +990,11 @@ Operation=Snapshot Outcome=OwnerLostRecorded FailureReason=OwnerLost ... NodeNam
 | V2 | 컨트롤러 로그 `InitializeSnapshotStorage Outcome=Succeeded`, 일시 중지 뒤 재개한 새 Pod에 마커 파일이 남음 | ✅ 통과 (PE 추가 후) |
 | V3 | trace ID로 `invoke_agent` request와 `chat gpt-oss-120b` dependency 조회 | ✅ 통과 |
 | V4 | 확장 노드에 레이블·DaemonSet 자동 배치, 축소 뒤 sandbox 노드 1대로 복귀 | ✅ 통과 (주의사항 있음) |
+| V5 | Audit에서 `example.com` 200과 `AuditWouldDeny`, Enforced에서 `example.com` HTTP 403과 `Deny`, 필요한 호스트 허용 뒤 새 세션 응답 정상 | ✅ 통과 (2026-12-06) |
 
 - sandbox 노드 풀이 다시 1대다(`kubectl get nodes`).
 - 직접 만든 private endpoint와 사설 DNS 영역이 `rg-foundry-byoaks-krc` 안에 있다(06장에서 함께 삭제).
+- RAI 정책 `egress-audit`, `egress-enforced`는 Foundry 계정의 하위 리소스라 06장에서 계정과 함께 삭제됩니다. egress 통제를 계속 쓰지 않으려면 `work\sample\azure.yaml`의 `policies`를 지우고 다시 배포합니다.
 
 ## 트러블슈팅
 
@@ -627,6 +1006,10 @@ Operation=Snapshot Outcome=OwnerLostRecorded FailureReason=OwnerLost ... NodeNam
 | 내 PC에서 `az storage blob list`가 실패 | `Get-SessionSnapshot.ps1` 경고 메시지 | 정상입니다. 공용 접근이 막혀 있으니 로그와 메트릭으로 확인합니다 |
 | 16분이 지나도 자동 일시 중지가 안 된다 | `Get-SessionSnapshot.ps1`의 controller 이벤트 | 스냅샷 초기화가 성공했는지, 그 사이에 같은 세션을 호출하지 않았는지 확인합니다 |
 | App Insights 조회 결과가 비어 있다 | `Get-AgentTelemetry.ps1 -Minutes 300` | 수집 지연이 있으니 몇 분 뒤 다시 조회하고, `-Minutes` 범위가 호출 시각을 포함하는지 확인합니다 |
+| `azd deploy`가 `The RAI policy '...' was not found`(HTTP 400) | `az rest --method get --url "$raiBase/<policy-name>?api-version=2026-09-01"` | 정책을 먼저 만들고, `raiPolicyName`이 계정 이름을 포함한 전체 ARM ID인지 확인합니다. 실패하면 새 버전이 만들어지지 않으니 이전 버전 세션으로 판정하지 않도록 주의합니다 |
+| 정책 PUT이 `InvalidEgressRuleHost` | 규칙의 `match.host` | `https://`나 경로를 빼고 호스트만 넣습니다. 경로는 `match.path`로 지정합니다 |
+| Enforced 뒤 호출이 `egress_policy_denied`(HTTP 403) | 오류 본문의 `host`·`path`, 5)의 App Insights KQL | 필요한 호스트를 허용 규칙에 추가하고 `--new-session`으로 다시 호출합니다. 모델 호출(`<foundry-account>.services.ai.azure.com/openai/*`)도 직접 허용해야 합니다 |
+| 정책을 바꿨는데 결과가 그대로다 | `kubectl get pod <sbx-pod> -n <project-namespace> -o jsonpath='{.metadata.labels}'` | 실행 중인 세션은 정책을 다시 읽지 않습니다. `--new-session`으로 새 세션을 만들고 템플릿 레이블의 버전 번호를 확인합니다 |
 | 축소 뒤 기존 세션 호출이 `HTTP 503` | `kubectl get pods -n <project-namespace> -o wide` | 제거된 노드의 세션은 복구되지 않습니다. `--new-session`으로 새 세션을 만듭니다 |
 
 이전 모듈: [04. 에이전트 배포와 호출](./04-deploy-invoke-agent.md) · 다음 모듈: [06. 회고, 트러블슈팅, 정리](./06-troubleshooting-cleanup.md)
