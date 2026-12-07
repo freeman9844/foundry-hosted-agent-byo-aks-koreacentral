@@ -31,8 +31,8 @@
 ## 시작 전 상태
 
 - [04. 에이전트 배포와 호출](04-deploy-invoke-agent.md)의 완료 체크포인트를 모두 통과했다.
-- 04장에서 적어 둔 `<session-id>`와 두 호출의 `Trace ID`가 있다.
-- `<project-namespace>`, `<storage-account>`, `<app-insights-name>`을 알고 있다(03장 4)).
+- 04장 7) 로그 스트림에 나온 두 호출의 `trace-id`(또는 04장 8) `azd ai agent invoke` 출력의 `Trace ID`)를 적어 두었다.
+- 03·04장 변수(`$rg`, `$aks`, `$acct`, `$st`, `$appi`, `$projEp`, `$projNs`)가 현재 셸에 있다. 새 창이면 아래 0.으로 복구합니다.
 - 이 장의 명령은 04장에 이어 `$repo\work\sample`에서 실행합니다(`azd`가 `azure.yaml`을 찾아야 하므로). 이 저장소의 스크립트와 kubeconfig는 `$repo`([02장 1)](02-provision-aks.md#1-샘플-클론과-repo-지정)) 기준 경로로 지정합니다.
 
 
@@ -42,7 +42,7 @@
 |------|------|
 | 🟢 **실행** | 직접 입력하거나 수행하는 단계 |
 | 👁️ **설명** | 왜 이 단계를 하는지 이해하기 위한 읽기 전용 안내 |
-| 📋 **예상 출력** | 2026-12-05(V5는 2026-12-06) 검증 때 실제로 나온 출력(가림 처리)이며, 결과를 비교하는 기준 |
+| 📋 **예상 출력** | 2026-12-05(V5는 2026-12-06) 검증 때 실제로 나온 출력(가림 처리)이며, 결과를 비교하는 기준. 당시 환경은 azd로 만들었으므로 계정·Storage 이름은 `<foundry-account>`·`<storage-account>`로 가렸습니다 |
 | ⚠️ **주의** | 비용, 순서, 권한, 해석 제한 안내 |
 
 
@@ -61,7 +61,7 @@
 
 👁️ **설명**
 
-같은 창을 계속 쓰면 건너뜁니다. 새 창에서는 `$repo`, kubeconfig 경로, preview flag, azd 환경 선택을 다시 맞춥니다.
+같은 창을 계속 쓰면 건너뜁니다. 새 창에서는 `$repo`, kubeconfig 경로, 03·04장 변수, preview flag, azd 환경 선택을 다시 맞춥니다.
 
 🟢 **실행**
 
@@ -71,14 +71,24 @@ Set-Location <이 저장소를 클론한 경로>
 $repo = (Get-Location).Path
 # 이 셸의 kubectl이 BYO AKS kubeconfig를 쓰도록 지정
 $env:KUBECONFIG = "$repo\.azure\kubeconfig"
+# 02장 2)에서 저장한 접미사로 03·04장 변수 복구
+$suffix = Get-Content "$repo\.azure\suffix.txt"
+$rg     = "rg-foundry-byoaks-krc-$suffix"
+$aks    = 'aks-foundry-byoaks-krc'
+$acct   = "cog-byoaks-$suffix"
+$proj   = 'byoaks-krc'
+$st     = "stbyoaks$suffix"
+$appi   = "appi-byoaks-$suffix"
+$projEp = "https://$acct.services.ai.azure.com/api/projects/$proj"
+$projNs = kubectl get ns -l foundry.ai/hosted-agent-project=true -o jsonpath='{.items[0].metadata.name}'
 # azd의 BYO AKS 에이전트 preview 기능 활성화
 $env:AZD_ALPHA_ENABLE_AGENTS_BYO_AKS = 'true'
-# azure.yaml이 있는 샘플 폴더로 이동해 azd 환경 선택
+# azure.yaml이 있는 샘플 폴더로 이동해 04장 8)에서 만든 azd 환경 선택
 Set-Location "$repo\work\sample"
-azd env select byoaks-krc
+azd env select "byoaks-$suffix"
 # 선택한 환경의 AKS 리소스 ID와 프로젝트 Pod 상태 확인
 azd env get-value AKS_RESOURCE_ID
-kubectl get pods -n <project-namespace>
+kubectl get pods -n $projNs
 ```
 
 📋 **예상 출력**
@@ -102,7 +112,7 @@ kubectl get pods -n <project-namespace>
 # kubectl이 BYO AKS 클러스터를 바라보도록 kubeconfig 지정
 $env:KUBECONFIG = "$repo\.azure\kubeconfig"
 # 프로젝트 Pod별 상태, 배치된 노드, RuntimeClass를 열로 골라 출력
-kubectl get pods -n <project-namespace> -o 'custom-columns=NAME:.metadata.name,STATUS:.status.phase,NODE:.spec.nodeName,RUNTIMECLASS:.spec.runtimeClassName'
+kubectl get pods -n $projNs -o 'custom-columns=NAME:.metadata.name,STATUS:.status.phase,NODE:.spec.nodeName,RUNTIMECLASS:.spec.runtimeClassName'
 ```
 
 📋 **예상 출력**
@@ -154,7 +164,7 @@ aks-sandbox-21153894-vmss000000     Ready    <none>   true           true       
 
 ```powershell
 # 세션 Pod가 어떤 노드 레이블을 요구하는지 nodeSelector 확인
-kubectl get pod <sbx-pod> -n <project-namespace> -o jsonpath='{.spec.nodeSelector}'
+kubectl get pod <sbx-pod> -n $projNs -o jsonpath='{.spec.nodeSelector}'
 # 클러스터에 등록된 RuntimeClass와 handler(kata/runc) 확인
 kubectl get runtimeclass
 ```
@@ -188,7 +198,7 @@ kubernetes.azure.com/os-sku-effective=AzureLinux3
 
 ```powershell
 # 세션 Pod의 agent 컨테이너 안에서 보이는 커널(guest VM) 버전
-kubectl exec -n <project-namespace> <sbx-pod> -c agent -- uname -r
+kubectl exec -n $projNs <sbx-pod> -c agent -- uname -r
 # 같은 Pod가 올라간 sandbox 노드의 커널(host) 버전
 kubectl get node <sandbox-node> -o jsonpath='{.status.nodeInfo.kernelVersion}'
 ```
@@ -244,7 +254,7 @@ New automatic suspends are skipped and explicit suspend/resume are unavailable u
 원인을 차례로 확인했습니다.
 
 1. Storage 계정 상태: `publicNetworkAccess=Disabled`이고 private endpoint가 0개였습니다.
-2. 템플릿(`infra/*.bicep`)에는 `publicNetworkAccess` 설정이 없습니다. 구독에 할당된 Azure Policy를 보니 **관리 그룹 정책 `StorageAccount_PublicNetwork_Modify`(Modify 효과)** 가 Storage 생성 시 공용 네트워크 접근을 강제로 끄고 있었습니다.
+2. 03장 2)의 `az storage account create`에는 `publicNetworkAccess` 설정이 없습니다(azd 템플릿 `infra/*.bicep`도 마찬가지). 구독에 할당된 Azure Policy를 보니 **관리 그룹 정책 `StorageAccount_PublicNetwork_Modify`(Modify 효과)** 가 Storage 생성 시 공용 네트워크 접근을 강제로 끄고 있었습니다.
 3. 클러스터 안에서 Blob 엔드포인트를 호출해 보니 공용 IP로 해석되고 **HTTP 403**이 반환되었습니다.
 
 🟢 **실행**
@@ -253,7 +263,7 @@ New automatic suspends are skipped and explicit suspend/resume are unavailable u
 
 ```powershell
 # Storage 계정에 적용된 Azure Policy 평가 결과(효과·준수 상태) 조회
-az policy state list --resource <storage-account-resource-id> -o json
+az policy state list --resource (az storage account show -g $rg -n $st --query id -o tsv) -o json
 ```
 
 📋 **예상 출력**
@@ -272,7 +282,7 @@ Compliant | modify | StorageAccount_DisableLocalAuth_Modify  | <management-group
 # --rm으로 실행이 끝나면 Pod는 자동 삭제
 kubectl run netcheck --rm -i --restart=Never --image=mcr.microsoft.com/azurelinux/base/core:3.0 `
   --overrides='{"spec":{"nodeSelector":{"kubernetes.azure.com/agentpool":"nodepool1"}}}' --command -- `
-  sh -c "getent hosts <storage-account>.blob.core.windows.net; curl -s -o /dev/null -w 'HTTP %{http_code}\n' 'https://<storage-account>.blob.core.windows.net/?comp=list'"
+  sh -c "getent hosts $st.blob.core.windows.net; curl -s -o /dev/null -w 'HTTP %{http_code}\n' 'https://$st.blob.core.windows.net/?comp=list'"
 ```
 
 📋 **예상 출력**
@@ -296,20 +306,19 @@ AKS가 만든 VNet(`MC_*` 리소스 그룹)의 `aks-subnet`에 Blob private endp
 
 ```powershell
 # AKS 노드 리소스 그룹(MC_*)을 찾아 그 안의 AKS VNet ID 조회
-$rg = 'rg-foundry-byoaks-krc'
-$mc = az aks show -g $rg -n aks-foundry-byoaks-krc --query nodeResourceGroup -o tsv
+$mc = az aks show -g $rg -n $aks --query nodeResourceGroup -o tsv
 $vnetId = az network vnet list -g $mc --query [0].id -o tsv
 # private endpoint 대상이 될 스냅샷 Storage 계정의 리소스 ID 조회
-$stId = az storage account show -g $rg -n <storage-account> --query id -o tsv
+$stId = az storage account show -g $rg -n $st --query id -o tsv
 
 # Blob용 사설 DNS 영역 생성 후 AKS VNet에 연결(-e false: 자동 등록 끔)
 az network private-dns zone create -g $rg -n privatelink.blob.core.windows.net
 az network private-dns link vnet create -g $rg -z privatelink.blob.core.windows.net -n link-aks-vnet -v $vnetId -e false
 # aks-subnet에 Storage의 blob 하위 리소스를 가리키는 private endpoint 생성
-az network private-endpoint create -g $rg -n pe-<storage-account>-blob -l koreacentral `
+az network private-endpoint create -g $rg -n "pe-$st-blob" -l koreacentral `
   --subnet "$vnetId/subnets/aks-subnet" --private-connection-resource-id $stId --group-id blob --connection-name pec-blob
 # DNS zone group으로 private endpoint의 사설 IP A 레코드를 DNS 영역에 자동 등록
-az network private-endpoint dns-zone-group create -g $rg --endpoint-name pe-<storage-account>-blob -n default `
+az network private-endpoint dns-zone-group create -g $rg --endpoint-name "pe-$st-blob" -n default `
   --private-dns-zone privatelink.blob.core.windows.net --zone-name blob
 ```
 
@@ -330,7 +339,7 @@ HTTP 409
 
 ⚠️ **주의**
 
-직접 만든 private endpoint와 DNS 영역은 azd가 만든 리소스 그룹(`rg-foundry-byoaks-krc`)에 두었으므로, 정리 시 함께 삭제됩니다. 이번 검증에서는 `azd down --purge`가 리소스 그룹 전체를 지웠습니다([06장 2)](06-troubleshooting-cleanup.md#2-azd-down으로-전체-삭제)). private endpoint는 시간당 요금이 붙습니다.
+직접 만든 private endpoint와 DNS 영역은 실습 리소스 그룹(`$rg`)에 두었으므로, 리소스 그룹을 지울 때 함께 삭제됩니다([06장 2)](06-troubleshooting-cleanup.md#2-리소스-그룹-삭제와-foundry-계정-purge)). private endpoint는 시간당 요금이 붙습니다.
 
 #### 확인 도구: `Get-SessionSnapshot.ps1`
 
@@ -348,7 +357,7 @@ Storage 공용 접근이 막혀 있어 내 PC에서는 `az storage blob list`를
 
 ```powershell
 # -Since(UTC) 이후의 스냅샷 로그 이벤트, Blob 트랜잭션 메트릭, Blob 목록을 모아 출력
-& "$repo\scripts\Get-SessionSnapshot.ps1" -StorageAccount <storage-account> -ResourceGroup rg-foundry-byoaks-krc `
+& "$repo\scripts\Get-SessionSnapshot.ps1" -StorageAccount $st -ResourceGroup $rg `
   -Since ([datetime]'2026-12-05T08:50:00Z') -Kubeconfig "$repo\.azure\kubeconfig"
 ```
 
@@ -384,7 +393,7 @@ Storage 공용 접근이 막혀 있어 내 PC에서는 `az storage blob list`를
 # 새 세션으로 기억할 단어를 전달(출력의 Session 값을 적어 둠)
 azd ai agent invoke --new-session "Remember the test word MAGNOLIA. Reply with a brief acknowledgment."
 # 새로 생긴 sbx-* 세션 Pod 이름 확인
-kubectl get pods -n <project-namespace>
+kubectl get pods -n $projNs
 ```
 
 🟢 **실행**
@@ -393,7 +402,7 @@ kubectl get pods -n <project-namespace>
 
 ```powershell
 # 스냅샷 대상인 /home/session에 작성 시각과 현재 Pod 이름을 담은 마커 파일 작성
-kubectl exec -n <project-namespace> <sbx-pod> -c agent -- sh -c 'echo "V2-MARKER MAGNOLIA $(date -u +%Y-%m-%dT%H:%M:%SZ) host=$(hostname)" > /home/session/v2-marker.txt'
+kubectl exec -n $projNs <sbx-pod> -c agent -- sh -c 'echo "V2-MARKER MAGNOLIA $(date -u +%Y-%m-%dT%H:%M:%SZ) host=$(hostname)" > /home/session/v2-marker.txt'
 ```
 
 ⚠️ **주의**
@@ -408,9 +417,9 @@ kubectl exec -n <project-namespace> <sbx-pod> -c agent -- sh -c 'echo "V2-MARKER
 # --new-session 없이 호출해 마지막 세션을 재개(스냅샷 복원 유도)
 azd ai agent invoke "What test word did I ask you to remember?"
 # 재개로 새로 만들어진 sbx-* Pod 이름 확인
-kubectl get pods -n <project-namespace>
+kubectl get pods -n $projNs
 # 새 Pod 이름과 이전 Pod에서 쓴 마커 파일이 복원되었는지 확인
-kubectl exec -n <project-namespace> <new-sbx-pod> -c agent -- sh -c 'hostname; cat /home/session/v2-marker.txt'
+kubectl exec -n $projNs <new-sbx-pod> -c agent -- sh -c 'hostname; cat /home/session/v2-marker.txt'
 ```
 
 #### 실제 결과
@@ -472,15 +481,15 @@ Blob `Transactions` 메트릭(5분 단위, ApiName별)에도 초기화(`CreateCo
 
 👁️ **설명**
 
-`az monitor app-insights query`로 `requests`, `dependencies`, `traces`의 건수와 최근 항목을 조회합니다. `-TraceId`를 주면 `invoke` 출력의 `Trace ID`(= App Insights `operation_Id`)로 범위를 좁힙니다.
+`az monitor app-insights query`로 `requests`, `dependencies`, `traces`의 건수와 최근 항목을 조회합니다. `-TraceId`를 주면 04장 7) 로그의 `trace-id`(또는 `azd ai agent invoke` 출력의 `Trace ID`)로 범위를 좁힙니다. 이 값이 App Insights의 `operation_Id`입니다.
 
 🟢 **실행**
 
 ```powershell
 # 최근 120분의 requests·dependencies·traces 건수와 최근 항목 조회
-& "$repo\scripts\Get-AgentTelemetry.ps1" -ResourceGroup rg-foundry-byoaks-krc -AppInsights <app-insights-name> -Minutes 120
+& "$repo\scripts\Get-AgentTelemetry.ps1" -ResourceGroup $rg -AppInsights $appi -Minutes 120
 # 04장 두 호출의 Trace ID(operation_Id)로 범위를 좁혀 조회
-& "$repo\scripts\Get-AgentTelemetry.ps1" -ResourceGroup rg-foundry-byoaks-krc -AppInsights <app-insights-name> -Minutes 300 `
+& "$repo\scripts\Get-AgentTelemetry.ps1" -ResourceGroup $rg -AppInsights $appi -Minutes 300 `
     -TraceId <turn1-trace-id>,<turn2-trace-id>
 ```
 
@@ -548,7 +557,7 @@ sandbox 노드가 하나 늘어나는 동안 Standard_D8as_v5 1대 요금이 추
 
 ```powershell
 # sandbox 노드 풀을 2대로 확장(완료까지 명령이 대기)
-az aks nodepool scale -g rg-foundry-byoaks-krc --cluster-name aks-foundry-byoaks-krc -n sandbox --node-count 2
+az aks nodepool scale -g $rg --cluster-name $aks -n sandbox --node-count 2
 # 새 노드가 sandbox·Kata 레이블을 받았는지 확인
 kubectl get nodes -L agents.ai.azure.com/sandbox-node,kubernetes.azure.com/kata-vm-isolation,kubernetes.azure.com/agentpool
 # Foundry DaemonSet이 새 노드까지 배치되었는지(DESIRED/READY 수) 확인
@@ -587,7 +596,7 @@ foundry-user-telemetry         2         2         2       (같음)
 azd ai agent invoke --new-session "V4 placement test 1. Reply with OK."
 azd ai agent invoke --new-session "V4 placement test 2. Reply with OK."
 # 각 세션 Pod가 배치된 노드와 RuntimeClass 확인
-kubectl get pods -n <project-namespace> -o 'custom-columns=NAME:.metadata.name,STATUS:.status.phase,NODE:.spec.nodeName,RUNTIMECLASS:.spec.runtimeClassName'
+kubectl get pods -n $projNs -o 'custom-columns=NAME:.metadata.name,STATUS:.status.phase,NODE:.spec.nodeName,RUNTIMECLASS:.spec.runtimeClassName'
 ```
 
 📋 **예상 출력**
@@ -612,7 +621,7 @@ sbx-5e77db01b127435aa002a159dd-1de2a1ac858de466352d1f9061a82s7j   Running   aks-
 
 ```powershell
 # sandbox 노드 풀을 다시 1대로 축소(제거된 노드의 세션 Pod는 사라짐)
-az aks nodepool scale -g rg-foundry-byoaks-krc --cluster-name aks-foundry-byoaks-krc -n sandbox --node-count 1
+az aks nodepool scale -g $rg --cluster-name $aks -n sandbox --node-count 1
 ```
 
 📋 **예상 출력**
@@ -676,7 +685,7 @@ sandbox 노드마다 `foundry-egress-proxy` DaemonSet이 떠 있습니다(V4의 
 
 ```powershell
 # 프로젝트 namespace에서 가장 최근에 만들어진 sbx-* 세션 Pod 이름 선택
-$ns  = '<project-namespace>'
+$ns  = $projNs
 $pod = (kubectl get pods -n $ns --sort-by=.metadata.creationTimestamp -o name |
     Where-Object { $_ -like 'pod/sbx-*' } | Select-Object -Last 1) -replace '^pod/', ''
 $pod
@@ -733,10 +742,9 @@ egress 정책은 Foundry 계정의 RAI 정책(`Microsoft.CognitiveServices/accou
 🟢 **실행**
 
 ```powershell
-# Foundry 계정 이름, 구독 ID로 RAI 정책 ARM 경로의 기준 URL 구성
-$acct    = '<foundry-account>'
+# 구독 ID와 03장의 리소스 그룹·Foundry 계정 이름으로 RAI 정책 ARM 경로의 기준 URL 구성
 $sub     = az account show --query id -o tsv
-$raiBase = "https://management.azure.com/subscriptions/$sub/resourceGroups/rg-foundry-byoaks-krc/providers/Microsoft.CognitiveServices/accounts/$acct/raiPolicies"
+$raiBase = "https://management.azure.com/subscriptions/$sub/resourceGroups/$rg/providers/Microsoft.CognitiveServices/accounts/$acct/raiPolicies"
 
 # 호스트(필요 시 경로)가 일치하면 Allow하는 Fqdn egress 규칙 객체 생성
 function New-EgressRule($Name, $HostName, $Path) {
@@ -804,8 +812,10 @@ RAI 정책은 **에이전트 버전**에 연결됩니다. `azure.yaml`의 에이
     name: agent-framework-agent-basic-responses-byoaks
     policies:
       - type: rai_policy
-        raiPolicyName: /subscriptions/<subscription-id>/resourceGroups/rg-foundry-byoaks-krc/providers/Microsoft.CognitiveServices/accounts/<foundry-account>/raiPolicies/egress-audit
+        raiPolicyName: /subscriptions/<subscription-id>/resourceGroups/rg-foundry-byoaks-krc-<suffix>/providers/Microsoft.CognitiveServices/accounts/cog-byoaks-<suffix>/raiPolicies/egress-audit
 ```
+
+`<subscription-id>`와 `<suffix>`는 실제 값으로 바꿉니다. `"$raiBase/egress-audit" -replace '^https://management\.azure\.com'`를 실행하면 전체 ID를 그대로 복사할 수 있습니다.
 
 배포하고, 새 버전에 정책이 들어갔는지 데이터 평면 API로 확인한 뒤 새 세션을 만듭니다.
 
@@ -815,14 +825,13 @@ RAI 정책은 **에이전트 버전**에 연결됩니다. `azure.yaml`의 에이
 # policies를 넣은 azure.yaml로 에이전트 새 버전 배포
 azd deploy agent-framework-agent-basic-responses-byoaks --no-prompt
 
-# 배포된 버전 번호와 데이터 평면 API용 토큰, 프로젝트 엔드포인트 준비
+# 배포된 버전 번호와 데이터 평면 API용 토큰 준비
 $agent = 'agent-framework-agent-basic-responses-byoaks'
 $ver   = azd env get-value AGENT_AGENT_FRAMEWORK_AGENT_BASIC_RESPONSES_BYOAKS_VERSION
 $tok   = az account get-access-token --resource https://ai.azure.com --query accessToken -o tsv
-$proj  = "https://$acct.services.ai.azure.com/api/projects/byoaks-krc"
 "version $ver"
 # 새 버전 정의의 rai_config에 egress-audit 정책 ID가 들어갔는지 확인
-(Invoke-RestMethod -Headers @{ Authorization = "Bearer $tok" } -Uri "$proj/agents/$agent/versions/$($ver)?api-version=v1").definition.rai_config
+(Invoke-RestMethod -Headers @{ Authorization = "Bearer $tok" } -Uri "$projEp/agents/$agent/versions/$($ver)?api-version=v1").definition.rai_config
 
 # 새 버전으로 새 세션을 만들고, Pod별 traffic-inspection 레이블 비교
 azd ai agent invoke --new-session "Reply with exactly: EGRESS-AUDIT-OK"
@@ -838,7 +847,7 @@ version 2
 
 rai_policy_name
 ---------------
-/subscriptions/<subscription-id>/resourceGroups/rg-foundry-byoaks-krc/providers/Microsoft.CognitiveServices/accounts/<foundry-account>/raiPolicies/egress-audit
+/subscriptions/<subscription-id>/resourceGroups/rg-foundry-byoaks-krc-<suffix>/providers/Microsoft.CognitiveServices/accounts/<foundry-account>/raiPolicies/egress-audit
 
 [agent-framework-agent-basic-responses-byoaks] EGRESS-AUDIT-OK
 
@@ -877,8 +886,8 @@ Audit에서는 두 호스트 모두 통과합니다. 프록시 stdout은 요청�
 🟢 **실행**
 
 ```powershell
-# azd 환경에서 App Insights 앱 ID 조회
-$app = azd env get-value AZURE_APPLICATION_INSIGHTS_APP_ID
+# 03장 7)에서 만든 App Insights의 앱 ID 조회
+$app = az monitor app-insights component show -g $rg -a $appi --query appId -o tsv
 # 최근 30분 egress 결정 dependency를 조회하는 KQL(대화 저장용 /storage/ 요청은 제외)
 $q = @(
     "dependencies"
@@ -1058,7 +1067,7 @@ allow-agent365-otlp
 | V5 | Audit에서 `example.com` 200과 `AuditWouldDeny`, Enforced에서 `example.com` HTTP 403과 `Deny`, 필요한 호스트 허용 뒤 새 세션 응답 정상 | ✅ 통과 (2026-12-06) |
 
 - sandbox 노드 풀이 다시 1대다(`kubectl get nodes`).
-- 직접 만든 private endpoint와 사설 DNS 영역이 `rg-foundry-byoaks-krc` 안에 있다(06장에서 함께 삭제).
+- 직접 만든 private endpoint와 사설 DNS 영역이 `$rg`(`rg-foundry-byoaks-krc-<suffix>`) 안에 있다(06장에서 함께 삭제).
 - RAI 정책 `egress-audit`, `egress-enforced`는 Foundry 계정의 하위 리소스라 06장에서 계정과 함께 삭제됩니다. egress 통제를 계속 쓰지 않으려면 `work\sample\azure.yaml`의 `policies`를 지우고 다시 배포합니다.
 
 ## 트러블슈팅
@@ -1066,7 +1075,7 @@ allow-agent365-otlp
 | 증상 | 확인 명령 | 조치 |
 | --- | --- | --- |
 | `sbx-*` Pod의 `NODE`가 `<none>`이거나 `RUNTIMECLASS`가 `kata-vm-isolation`이 아니다 | `kubectl get pod <sbx-pod> -n <project-namespace> -o wide` | Pending이면 노드 배정을 기다립니다. sandbox 노드 레이블은 [02장 7)](02-provision-aks.md#7-sandbox-노드-레이블과-runtimeclass-확인)에서 확인합니다 |
-| 컨트롤러 로그에 `InitializeSnapshotStorage Outcome=Degraded`가 5분마다 반복 | `az storage account show -g rg-foundry-byoaks-krc -n <storage-account> --query publicNetworkAccess` | `Disabled`면 2)의 Blob private endpoint와 사설 DNS 영역을 추가합니다 |
+| 컨트롤러 로그에 `InitializeSnapshotStorage Outcome=Degraded`가 5분마다 반복 | `az storage account show -g $rg -n $st --query publicNetworkAccess` | `Disabled`면 2)의 Blob private endpoint와 사설 DNS 영역을 추가합니다 |
 | 클러스터에서 Blob이 `HTTP 403` | 2)의 `netcheck` | 공용 IP로 해석되면 사설 DNS 영역의 VNet 연결과 DNS zone group을 확인합니다 |
 | 내 PC에서 `az storage blob list`가 실패 | `Get-SessionSnapshot.ps1` 경고 메시지 | 정상입니다. 공용 접근이 막혀 있으니 로그와 메트릭으로 확인합니다 |
 | 16분이 지나도 자동 일시 중지가 안 된다 | `Get-SessionSnapshot.ps1`의 controller 이벤트 | 스냅샷 초기화가 성공했는지, 그 사이에 같은 세션을 호출하지 않았는지 확인합니다 |

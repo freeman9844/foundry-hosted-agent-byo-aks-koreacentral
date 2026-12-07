@@ -23,7 +23,7 @@
 
 - [01. 사전 준비](01-prerequisites.md)의 완료 체크포인트를 모두 통과했다.
 - PowerShell 작업 폴더가 이 저장소 루트다.
-- 리소스 그룹 `rg-foundry-byoaks-krc`가 아직 없다(`az group exists -n rg-foundry-byoaks-krc`가 `false`).
+- 같은 구독을 여러 사람이 함께 써도 됩니다. 2)에서 리소스 그룹 이름 끝에 사용자별 임의 접미사(`rg-foundry-byoaks-krc-<suffix>`)를 붙여 서로 겹치지 않게 합니다.
 
 
 ## 태그 범례
@@ -61,10 +61,12 @@
 # 저장소 루트로 이동하고 이후 명령의 기준 경로를 $repo에 저장
 Set-Location <이 저장소를 클론한 경로>
 $repo   = (Get-Location).Path
+# 2)에서 저장한 사용자별 접미사를 읽어 리소스 그룹 이름 복구
+$suffix = Get-Content "$repo\.azure\suffix.txt"
 # 2)에서 정한 공통 변수 복구(구독 ID, 리전, 리소스 이름, 버전, VM 크기)
 $sub    = az account show --query id -o tsv
 $loc    = 'koreacentral'
-$rg     = 'rg-foundry-byoaks-krc'
+$rg     = "rg-foundry-byoaks-krc-$suffix"
 $aks    = 'aks-foundry-byoaks-krc'
 $k8sVer = '1.36.3'
 $sysVm  = 'Standard_D4ds_v5'
@@ -75,7 +77,7 @@ if (Test-Path "$repo\.azure\kubeconfig") { $env:KUBECONFIG = "$repo\.azure\kubec
 
 📋 **예상 출력**
 
-- 출력은 없습니다. `$repo`가 저장소 루트 경로를 가리키면 됩니다.
+- 출력은 없습니다. `$repo`가 저장소 루트 경로를 가리키고 `$rg`가 `rg-foundry-byoaks-krc-<suffix>`이면 됩니다.
 
 </details>
 
@@ -118,7 +120,8 @@ git -C work\sample log --oneline -1
 | --- | --- | --- |
 | `$sub` | 현재 구독 ID | `az aks create --subscription` |
 | `$loc` | `koreacentral` | 리소스 그룹과 클러스터 리전 |
-| `$rg` | `rg-foundry-byoaks-krc` | 리소스 그룹. 03장에서 Foundry 리소스도 같은 그룹에 만듭니다 |
+| `$suffix` | 임의 소문자·숫자 5자(예: `52i4y`) | 사용자별로 리소스 그룹과 03장의 전역 고유 이름(스토리지, ACR, Foundry)이 겹치지 않게 하는 접미사 |
+| `$rg` | `rg-foundry-byoaks-krc-$suffix` | 리소스 그룹. 03장에서 Foundry 리소스도 같은 그룹에 만듭니다 |
 | `$aks` | `aks-foundry-byoaks-krc` | AKS 클러스터 이름 |
 | `$k8sVer` | `1.36.3` | Kubernetes 버전(요구사항: 1.31 이상) |
 | `$sysVm` | `Standard_D4ds_v5` | System 풀 VM 크기(4 vCPU / 16 GiB) |
@@ -129,15 +132,35 @@ git -C work\sample log --oneline -1
 ```powershell
 # 현재 로그인한 구독 ID를 변수에 저장
 $sub    = az account show --query id -o tsv
-# 리전과 리소스 그룹·클러스터 이름
+# 소문자 a-z와 숫자 0-9 중 5자를 임의로 뽑아 사용자별 접미사 생성
+$suffix = -join ((97..122) + (48..57) | Get-Random -Count 5 | ForEach-Object { [char]$_ })
+# 새 창에서도 같은 값을 쓰도록 git 제외 폴더 .azure\에 저장
+New-Item -ItemType Directory -Force "$repo\.azure" | Out-Null
+Set-Content "$repo\.azure\suffix.txt" $suffix
+# 리전과 리소스 그룹·클러스터 이름(클러스터는 그룹 안에서만 고유하면 되므로 접미사 없음)
 $loc    = 'koreacentral'
-$rg     = 'rg-foundry-byoaks-krc'
+$rg     = "rg-foundry-byoaks-krc-$suffix"
 $aks    = 'aks-foundry-byoaks-krc'
 # Kubernetes 버전(1.31 이상)과 System/sandbox 풀 VM 크기
 $k8sVer = '1.36.3'
 $sysVm  = 'Standard_D4ds_v5'
 $sbxVm  = 'Standard_D8as_v5'
+# 이번에 정해진 리소스 그룹 이름 확인
+$rg
 ```
+
+📋 **예상 출력**
+
+접미사는 실행할 때마다 달라집니다. 이 가이드의 출력 예시는 `<suffix>`로 표기합니다.
+
+```text
+rg-foundry-byoaks-krc-<suffix>
+```
+
+⚠️ **주의**
+
+- `$suffix`를 잃어버리면 이후 모듈에서 리소스를 찾지 못합니다. 값은 `.azure\suffix.txt`에 저장되고, 각 모듈의 `0. 새 셸에서 상태 복구`가 이 파일을 읽습니다.
+- 2)를 다시 실행하면 새 접미사가 만들어져 파일을 덮어씁니다. 이미 리소스를 만든 뒤라면 2)를 다시 실행하지 말고 0.의 복구 명령을 쓰세요.
 
 🟢 **실행**
 
@@ -225,8 +248,8 @@ az aks create --subscription $sub -g $rg -n $aks --location $loc `
 
 ```text
 Location      Name
-------------  ---------------------
-koreacentral  rg-foundry-byoaks-krc
+------------  ------------------------------
+koreacentral  rg-foundry-byoaks-krc-<suffix>
 WARNING: The behavior of this command has been altered by the following extension: aks-preview
 WARNING: The new node pool will enable SSH access, recommended to use '--ssh-access disabled' option to disable SSH access for the node pool to make it more secure.
 ```
@@ -268,7 +291,7 @@ AzureRbac  : True
 
 ⚠️ **주의**
 
-- 이 시점부터 System 노드 비용이 발생하고, 4)를 마치면 노드 2대(시간당 약 USD 0.70, [README 비용 개요](../README.md#비용-개요) 참고)가 됩니다. 실습을 중단할 때는 [06장 정리](06-troubleshooting-cleanup.md#2-azd-down으로-전체-삭제)를 실행하세요.
+- 이 시점부터 System 노드 비용이 발생하고, 4)를 마치면 노드 2대(시간당 약 USD 0.70, [README 비용 개요](../README.md#비용-개요) 참고)가 됩니다. 실습을 중단할 때는 [06장 정리](06-troubleshooting-cleanup.md#2-리소스-그룹-삭제와-foundry-계정-purge)를 실행하세요.
 - SSH 경고는 System 풀의 SSH 서비스가 켜진다는 안내입니다. `--no-ssh-key`로 키를 넣지 않았으므로 이 실습에서는 그대로 둡니다. 운영 환경에서는 `--ssh-access disabled`를 함께 지정하는 것을 검토하세요(이 가이드에서는 검증하지 않음).
 - 터미널을 오래 붙잡아 두기 싫다면 `--no-wait`를 붙이고 `az aks wait -g $rg -n $aks --created`로 완료를 기다려도 됩니다.
 
@@ -351,6 +374,12 @@ State           : Succeeded
 
 `--workload-runtime KataVmIsolation`과 `--ssh-access`는 [01장 1)](01-prerequisites.md#1-도구와-확장-업데이트)에서 설치한 `aks-preview` 확장이 있어야 인식됩니다. `unrecognized arguments` 오류가 나면 확장을 다시 설치합니다. 클러스터 리소스 ID는 03장에서 `az aks show --query id`로 다시 조회하므로 따로 적어 두지 않아도 됩니다.
 
+👁️ **설명**
+
+Azure Portal에서도 같은 결과를 확인할 수 있습니다. 클러스터의 **Settings > Node pools**에서 `sandbox`(User, Azure Linux)와 `nodepool1`(System, Ubuntu Linux)이 모두 `Succeeded`, `Running`이면 됩니다. 아래 화면은 접미사를 붙이기 전 검증 환경이라 리소스 그룹 이름에 접미사가 없습니다.
+
+![Azure Portal의 AKS Node pools 화면. sandbox(User, Azure Linux)와 nodepool1(System, Ubuntu Linux)이 Succeeded, Running 상태](images/02-portal-node-pools.png)
+
 ### 5) BYO AKS 요구사항 검사
 
 👁️ **설명**
@@ -375,7 +404,7 @@ State           : Succeeded
 ```powershell
 # 읽기 전용 검사 스크립트로 BYO AKS 요구사항 11개를 항목별 판정
 # 실패 항목이 하나라도 있으면 exit code 1 반환
-& "$repo\scripts\Test-AksRequirements.ps1" -ResourceGroup rg-foundry-byoaks-krc -Name aks-foundry-byoaks-krc
+& "$repo\scripts\Test-AksRequirements.ps1" -ResourceGroup $rg -Name $aks
 ```
 
 📋 **예상 출력**
@@ -414,7 +443,7 @@ All BYO AKS requirement checks passed.
 
 ```powershell
 # 역할 할당 범위로 쓸 클러스터 리소스 ID 조회
-$aksId = az aks show -g rg-foundry-byoaks-krc -n aks-foundry-byoaks-krc --query id -o tsv
+$aksId = az aks show -g $rg -n $aks --query id -o tsv
 # 로그인한 사용자의 Entra 개체 ID 조회
 $me    = az ad signed-in-user show --query id -o tsv
 # Azure RBAC 클러스터라 Owner라도 데이터 평면 역할이 필요하므로 클러스터 범위로 할당
@@ -428,7 +457,7 @@ kubeconfig는 이 저장소의 `.azure\kubeconfig`(git에서 제외)에 따로 �
 
 ```powershell
 # 클러스터 자격 증명을 기본 ~\.kube\config 대신 저장소 전용 파일에 저장
-az aks get-credentials -g rg-foundry-byoaks-krc -n aks-foundry-byoaks-krc --file "$repo\.azure\kubeconfig" --overwrite-existing
+az aks get-credentials -g $rg -n $aks --file "$repo\.azure\kubeconfig" --overwrite-existing
 # 현재 PowerShell 세션의 kubectl이 전용 kubeconfig를 쓰도록 지정
 $env:KUBECONFIG = "$repo\.azure\kubeconfig"
 # 브라우저 로그인 없이 az CLI 토큰으로 인증하도록 kubeconfig 변환

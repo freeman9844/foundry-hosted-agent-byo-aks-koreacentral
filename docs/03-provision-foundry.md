@@ -1,28 +1,29 @@
-# 03. Foundry 프로비저닝 — `azd provision`으로 AKS 연결하기
+# 03. Foundry 프로비저닝 — az CLI로 Foundry 계정을 AKS에 연결하기
 
-> 02에서 만든 AKS를 Foundry 계정의 **agent hosting 대상**으로 지정해 Foundry 계정, 프로젝트, 모델 배포와 지원 리소스를 Korea Central에 만들고, Foundry 확장이 클러스터에 무엇을 설치했는지 확인합니다. 이 모듈의 `azd provision`이 성공하면 Korea Central에서 BYO AKS를 쓸 수 있다는 것이 확인됩니다.
+> 02에서 만든 AKS를 Foundry 계정의 **agent hosting 대상**으로 연결합니다. 샘플의 `azd provision`이 한 번에 처리하는 작업을 az CLI 명령으로 나눠, identity, Storage, 역할, Foundry 계정, 모델, 프로젝트, ACR, 모니터링을 하나씩 만들고 연결 결과를 단계마다 확인합니다.
 >
-> 공식 문서: [Quickstart: Deploy a hosted agent to AKS](https://learn.microsoft.com/en-us/azure/foundry/agents/quickstarts/quickstart-hosted-agent-own-aks), [Hosted agent on your own AKS cluster (preview)](https://learn.microsoft.com/en-us/azure/foundry/agents/concepts/hosted-agent-own-aks)
+> 공식 문서: [Quickstart: Deploy a hosted agent to AKS](https://learn.microsoft.com/en-us/azure/foundry/agents/quickstarts/quickstart-hosted-agent-own-aks), [Hosted agent on your own AKS cluster (preview)](https://learn.microsoft.com/en-us/azure/foundry/agents/concepts/hosted-agent-own-aks), [`az cognitiveservices account create`](https://learn.microsoft.com/en-us/cli/azure/cognitiveservices/account#az-cognitiveservices-account-create)
 
 
 ## 목표
 
 이 모듈을 완료하면 다음을 할 수 있습니다.
 
-- 샘플 `azure.yaml`의 `agentHosting.clusterResourceId`가 BYO AKS를 선언하는 방식을 설명할 수 있습니다.
-- `azd` 환경을 만들고 preview flag를 켠 뒤 `azd provision`으로 Foundry 리소스를 만들 수 있습니다.
-- Foundry 계정의 `agentHostingConfigurations`, 두 managed identity와 역할, Storage 계정 속성을 확인할 수 있습니다.
-- 클러스터에 설치된 `Microsoft.Foundry.HostedAgents` 확장과 `foundry-system` 구성 요소, 프로젝트 namespace의 NetworkPolicy를 확인할 수 있습니다.
+- Foundry 계정이 AKS와 연결되는 데 필요한 구성 요소(hosting identity, workload identity, Storage, 역할 4개)를 설명할 수 있습니다.
+- `az cognitiveservices account create --agent-hosting-*` 옵션으로 Foundry 계정을 내 AKS에 연결할 수 있습니다.
+- 계정의 `agentHostingConfigurations`, 클러스터의 `Microsoft.Foundry.HostedAgents` 확장, federated credential, `foundry-system` 구성 요소로 연결 결과를 확인할 수 있습니다.
+- 모델 배포, 프로젝트, ACR, App Insights 연결과 데이터 평면 역할까지 04장에 필요한 준비를 마칠 수 있습니다.
 
 ## 예상 소요 시간
 
-20분 (`azd provision` 약 10분 포함)
+30분 (Foundry 계정 생성 약 8분 30초 포함)
 
 ## 시작 전 상태
 
 - [02. AKS 프로비저닝](02-provision-aks.md)의 완료 체크포인트를 모두 통과했다.
-- `$repo`가 저장소 루트를 가리키고, `$env:KUBECONFIG`가 `$repo\.azure\kubeconfig`다.
-- 이 셸에서 아직 `azd env new`를 실행하지 않았다.
+- `$repo`가 저장소 루트를 가리키고, `$repo\.azure\suffix.txt`에 02장 2)의 접미사가 저장되어 있다.
+- `$env:KUBECONFIG`가 `$repo\.azure\kubeconfig`다.
+- 리소스 그룹에 역할을 할당할 수 있다(구독 Owner, 또는 Contributor + User Access Administrator).
 
 
 ## 태그 범례
@@ -31,18 +32,54 @@
 |------|------|
 | 🟢 **실행** | 직접 입력하거나 수행하는 단계 |
 | 👁️ **설명** | 왜 이 단계를 하는지 이해하기 위한 읽기 전용 안내 |
-| 📋 **예상 출력** | 2026-12-05 검증 때 실제로 나온 출력(가림 처리)이며, 결과를 비교하는 기준 |
+| 📋 **예상 출력** | 2026-12-07 검증 때 실제로 나온 출력(가림 처리)이며, 결과를 비교하는 기준 |
 | ⚠️ **주의** | 비용, 순서, 권한, 해석 제한 안내 |
+
+
+## 연결 구조 한눈에 보기
+
+Foundry 계정은 `agentHostingConfigurations`라는 속성으로 AKS와 연결됩니다. 이 속성에는 클러스터 외에 두 managed identity와 Storage 계정이 함께 들어가고, 각 identity는 아래 역할로 클러스터와 Storage에 접근합니다.
+
+```mermaid
+flowchart LR
+    acct["Foundry 계정<br/>agentHostingConfigurations"]
+    host["hosting identity<br/>id-byoaks-&lt;suffix&gt;-hosting"]
+    wl["workload identity<br/>id-byoaks-&lt;suffix&gt;-workload"]
+    aks["AKS<br/>aks-foundry-byoaks-krc"]
+    st["Storage<br/>stbyoaks&lt;suffix&gt;"]
+    ext["foundry-system<br/>(클러스터 확장)"]
+    acct -- "clusterResourceId" --> aks
+    acct -- "hostingManagementIdentity" --> host
+    acct -- "workloadIdentity" --> wl
+    acct -- "storageAccount" --> st
+    host -- "Reader<br/>Kubernetes Extension Contributor" --> aks
+    host -- "Federated Identity Credential Contributor" --> wl
+    wl -- "Storage Blob Data Contributor" --> st
+    aks -- "확장 설치" --> ext
+    ext -. "federated credential(OIDC)" .-> wl
+```
+
+샘플의 `azd provision`도 같은 일을 합니다. 검증 때 `azd provision`이 남긴 ARM 배포와 이 모듈의 단계는 다음과 같이 대응합니다.
+
+| `azd provision` ARM 배포 | 하는 일 | 이 모듈 |
+| --- | --- | --- |
+| `byo-prerequisites` | hosting/workload identity, Storage 생성 | 2) |
+| `byo-cluster-*`(2건), `byo-federation-access`, `byo-storage-access` | 위 그림의 역할 4개 할당 | 3) |
+| `foundry-resources` | `agentHostingConfigurations`가 들어간 Foundry 계정, 모델, 프로젝트, ACR | 4), 5), 7) |
+| `foundry-monitoring` | Log Analytics, App Insights, 프로젝트 연결 | 7) |
 
 
 ## 진행 순서
 
-1. 샘플이 BYO AKS를 지정하는 방법을 확인합니다.
-2. `azd` 환경을 만듭니다.
-3. preview flag를 켜고 `azd provision`을 실행합니다.
-4. 생성된 리소스와 agent hosting 구성을 확인합니다.
-5. identity, 역할, Storage 속성을 확인합니다.
-6. 클러스터 쪽 변화를 확인합니다.
+1. 변수를 정합니다.
+2. hosting identity, workload identity, Storage를 만듭니다.
+3. identity에 역할 4개를 할당합니다.
+4. Foundry 계정을 AKS에 연결해 만듭니다.
+5. 모델 배포와 프로젝트를 만듭니다.
+6. 계정과 클러스터에서 연결 결과를 확인합니다.
+7. ACR과 모니터링을 준비합니다.
+8. 본인에게 Foundry 데이터 평면 역할을 줍니다.
+9. 프로젝트 namespace의 NetworkPolicy를 확인합니다.
 
 ## 0. 새 셸에서 상태 복구 (선택)
 
@@ -51,7 +88,7 @@
 
 👁️ **설명**
 
-같은 창을 계속 쓰면 건너뜁니다. 새 창에서는 `$repo`, kubeconfig 경로, preview flag가 사라집니다. 2)를 이미 마쳤다면 `azd env select`로 환경도 다시 고릅니다.
+같은 창을 계속 쓰면 건너뜁니다. 새 창에서는 `$repo`, kubeconfig 경로와 1)의 변수가 사라지므로 다시 설정합니다.
 
 🟢 **실행**
 
@@ -61,302 +98,368 @@ Set-Location <이 저장소를 클론한 경로>
 $repo = (Get-Location).Path
 # kubectl이 02에서 받은 kubeconfig 파일을 쓰도록 지정
 $env:KUBECONFIG = "$repo\.azure\kubeconfig"
-# BYO AKS는 azd alpha 기능이라 이 셸에서 preview flag를 다시 켬
-$env:AZD_ALPHA_ENABLE_AGENTS_BYO_AKS = 'true'
-# 샘플 폴더로 이동해 기존 azd 환경 목록을 확인
-Set-Location "$repo\work\sample"
-azd env list
+# 02장 2)에서 저장한 접미사로 1)의 변수 복구
+$suffix = Get-Content "$repo\.azure\suffix.txt"
+$sub    = az account show --query id -o tsv
+$loc    = 'koreacentral'
+$rg     = "rg-foundry-byoaks-krc-$suffix"
+$aks    = 'aks-foundry-byoaks-krc'
+$acct   = "cog-byoaks-$suffix"
+$proj   = 'byoaks-krc'
+$hostMi = "id-byoaks-$suffix-hosting"
+$wlMi   = "id-byoaks-$suffix-workload"
+$st     = "stbyoaks$suffix"
+$acr    = "crbyoaks$suffix"
+$law    = "log-byoaks-$suffix"
+$appi   = "appi-byoaks-$suffix"
+$model  = 'gpt-oss-120b'
 # 클러스터 접속과 노드 Ready 상태를 확인
 kubectl get nodes
 ```
 
 📋 **예상 출력**
 
-- `azd env list`에 `byoaks-krc`가 있으면 `azd env select byoaks-krc`를 실행합니다. 없으면 2)부터 진행합니다.
 - `kubectl get nodes`가 노드 2대를 `Ready`로 보여 줍니다.
 
 </details>
 
-### 1) 샘플이 BYO AKS를 지정하는 방법
+### 1) 변수 설정
 
 👁️ **설명**
 
-샘플 `azure.yaml`의 `ai-project` 서비스에 `agentHosting.clusterResourceId`가 있습니다. 이 값이 "Foundry가 관리하는 호스팅 대신 내 AKS를 쓰겠다"는 선언입니다. 모델은 `gpt-oss-120b` GlobalStandard 10 capacity로 배포됩니다.
+이 모듈에서 만들 리소스 이름을 변수로 정합니다. Storage, ACR, Foundry 계정 이름은 Azure 전체에서 고유해야 하므로 02장의 접미사를 붙입니다.
 
-🟢 **실행**
-
-```powershell
-# 샘플 azure.yaml에서 agentHosting.clusterResourceId 선언을 확인
-Get-Content "$repo\work\sample\azure.yaml"
-```
-
-📋 **예상 출력**
-
-핵심 부분(발췌):
-
-```yaml
-services:
-  ai-project:
-    host: azure.ai.project
-    agentHosting:
-      clusterResourceId: ${AKS_RESOURCE_ID}
-    deployments:
-      - name: gpt-oss-120b
-        model: { format: OpenAI-OSS, name: gpt-oss-120b, version: '1' }
-        sku: { name: GlobalStandard, capacity: 10 }
-infra:
-  provider: microsoft.foundry
-```
-
-### 2) azd 환경 구성
-
-👁️ **설명**
-
-`azd` 환경 `byoaks-krc`를 만들고, `azure.yaml`의 `${AKS_RESOURCE_ID}`에 들어갈 값과 리소스 그룹, 리전을 넣습니다.
-
-| 변수 | 값 | 설명 |
+| 변수 | 값 | 용도 |
 | --- | --- | --- |
-| `AKS_RESOURCE_ID` | `/subscriptions/<subscription-id>/resourcegroups/rg-foundry-byoaks-krc/providers/Microsoft.ContainerService/managedClusters/aks-foundry-byoaks-krc` | `azure.yaml`의 `${AKS_RESOURCE_ID}`로 들어갑니다. |
-| `AZURE_RESOURCE_GROUP` | `rg-foundry-byoaks-krc` | Foundry 리소스도 AKS와 같은 그룹에 만들어 정리를 쉽게 합니다. |
-| `AZURE_LOCATION` | `koreacentral` | Foundry와 AKS는 같은 리전·같은 구독이어야 합니다. |
+| `$acct` | `cog-byoaks-<suffix>` | Foundry 계정(`kind=AIServices`). 사용자 지정 도메인 이름으로도 씁니다 |
+| `$proj` | `byoaks-krc` | Foundry 프로젝트 |
+| `$hostMi` | `id-byoaks-<suffix>-hosting` | hosting identity. Foundry가 클러스터에 확장을 설치·관리할 때 씁니다 |
+| `$wlMi` | `id-byoaks-<suffix>-workload` | workload identity. 클러스터 안 Foundry 구성 요소가 Workload Identity로 씁니다 |
+| `$st` | `stbyoaks<suffix>` | 세션 상태 스냅샷 저장소(고객 소유) |
+| `$acr` | `crbyoaks<suffix>` | 에이전트 이미지 레지스트리 |
+| `$law`, `$appi` | `log-byoaks-<suffix>`, `appi-byoaks-<suffix>` | 에이전트 trace·로그 |
+| `$model` | `gpt-oss-120b` | 샘플 에이전트가 호출하는 모델 배포 |
 
 🟢 **실행**
 
 ```powershell
-# azure.yaml이 있는 샘플 폴더에서 azd 명령을 실행
-Set-Location "$repo\work\sample"
-# 현재 구독 ID와 02에서 만든 AKS 리소스 ID를 변수에 저장
-$sub   = az account show --query id -o tsv
-$aksId = az aks show -g rg-foundry-byoaks-krc -n aks-foundry-byoaks-krc --query id -o tsv
-
-# 구독과 리전을 지정해 azd 환경 byoaks-krc를 대화형 입력 없이 생성
-azd env new byoaks-krc --subscription $sub --location koreacentral --no-prompt
-# azure.yaml의 ${AKS_RESOURCE_ID}와 배포 대상 그룹·구독·리전을 환경에 저장
-azd env set AKS_RESOURCE_ID       $aksId
-azd env set AZURE_RESOURCE_GROUP  rg-foundry-byoaks-krc
-azd env set AZURE_SUBSCRIPTION_ID $sub
-azd env set AZURE_LOCATION        koreacentral
-# AKS 리소스 ID가 제대로 저장됐는지 확인
-azd env get-value AKS_RESOURCE_ID
+# 02장 2)에서 저장한 접미사를 읽고 02의 공통 변수를 다시 맞춤
+$suffix = Get-Content "$repo\.azure\suffix.txt"
+$sub    = az account show --query id -o tsv
+$loc    = 'koreacentral'
+$rg     = "rg-foundry-byoaks-krc-$suffix"
+$aks    = 'aks-foundry-byoaks-krc'
+# 이 모듈에서 만들 리소스 이름(전역 고유 이름에는 접미사 포함)
+$acct   = "cog-byoaks-$suffix"
+$proj   = 'byoaks-krc'
+$hostMi = "id-byoaks-$suffix-hosting"
+$wlMi   = "id-byoaks-$suffix-workload"
+$st     = "stbyoaks$suffix"
+$acr    = "crbyoaks$suffix"
+$law    = "log-byoaks-$suffix"
+$appi   = "appi-byoaks-$suffix"
+$model  = 'gpt-oss-120b'
+# 역할 할당과 계정 연결에 쓸 AKS 리소스 ID
+$aksId  = az aks show -g $rg -n $aks --query id -o tsv
+$aksId
 ```
 
 📋 **예상 출력**
 
-- 마지막 줄에 `.../managedClusters/aks-foundry-byoaks-krc`로 끝나는 리소스 ID가 나옵니다.
+```text
+/subscriptions/<subscription-id>/resourcegroups/rg-foundry-byoaks-krc-<suffix>/providers/Microsoft.ContainerService/managedClusters/aks-foundry-byoaks-krc
+```
 
-⚠️ **주의**
-
-Owner 권한이 있으면 hosting identity, workload identity, Storage 계정은 `azd provision`이 자동으로 만듭니다. 권한이 없다면 관리자가 미리 만들고 `HOSTING_IDENTITY_RESOURCE_ID`, `WORKLOAD_IDENTITY_RESOURCE_ID`, `STORAGE_ACCOUNT_RESOURCE_ID`를 설정해야 합니다(샘플 README 참고).
-
-### 3) Preview flag와 `azd provision`
+### 2) hosting identity, workload identity, Storage 생성
 
 👁️ **설명**
 
-BYO AKS는 azd에서 alpha 기능이라, `azd provision`을 실행하는 **같은 셸**에 환경 변수를 켜야 합니다. `azd`는 먼저 AKS, 노드 풀, 네트워크, 권한을 검사(preflight)하고, 통과하면 ARM 배포를 시작합니다.
+Foundry 계정이 AKS와 연결되려면 user-assigned managed identity 2개와 Storage 계정 1개가 필요합니다. Storage는 세션 sandbox의 상태 스냅샷을 저장하며, 공유 키와 공개 blob 접근을 끈 Entra ID 전용 계정으로 만듭니다.
 
 🟢 **실행**
 
 ```powershell
-# BYO AKS alpha 기능을 켬. azd provision과 같은 셸이어야 적용됨
-$env:AZD_ALPHA_ENABLE_AGENTS_BYO_AKS = "true"
-# AKS preflight 검사 후 Foundry 계정·프로젝트·모델·지원 리소스를 배포
-azd provision --no-prompt
+# hosting identity와 workload identity 생성(각 10초 안팎)
+az identity create -g $rg -n $hostMi -l $loc -o none
+az identity create -g $rg -n $wlMi   -l $loc -o none
+# 세션 스냅샷용 Storage: ZRS, TLS 1.2, HTTPS 전용, 공개 blob·공유 키 비활성
+az storage account create -g $rg -n $st -l $loc --kind StorageV2 --sku Standard_ZRS `
+  --access-tier Hot --min-tls-version TLS1_2 --https-only true `
+  --allow-blob-public-access false --allow-shared-key-access false -o none
+# 다음 단계에서 쓸 리소스 ID와 principal ID를 변수에 저장
+$hostId  = az identity show -g $rg -n $hostMi --query id -o tsv
+$hostPid = az identity show -g $rg -n $hostMi --query principalId -o tsv
+$wlId    = az identity show -g $rg -n $wlMi   --query id -o tsv
+$wlPid   = az identity show -g $rg -n $wlMi   --query principalId -o tsv
+$stId    = az storage account show -g $rg -n $st --query id -o tsv
+# 두 identity가 만들어졌는지 확인
+az identity list -g $rg --query "[].name" -o tsv
 ```
 
 📋 **예상 출력**
 
-2026-12-05 실제 출력(가림 처리):
+identity 2개 생성에 **20초**, Storage 생성에 **27초**가 걸렸습니다.
 
 ```text
-Provisioning Azure resources (azd provision)
-Subscription: <subscription-name> (<subscription-id>)
-Location: Korea Central
-
-Preparing Foundry provisioning template...
-Checking AKS and supporting resources: reading subscription tenants...
-Checking AKS and supporting resources: reading AKS...
-Checking AKS and supporting resources: reading node pools...
-Checking AKS and supporting resources: checking AKS agent pool and network...
-Checking AKS and supporting resources: validating AKS hosting configuration...
-Checking required permissions...
-Resolving deployment identity and role bindings...
-Resolving Foundry monitoring target
-Starting ARM deployment "azd-foundry-byoaks-krc-0a7c1206"...
-Foundry deployment in progress
-Foundry deployment complete
-
-SUCCESS: Your application was provisioned in Azure in 9 minutes 40 seconds.
+id-byoaks-<suffix>-hosting
+id-byoaks-<suffix>-workload
 ```
-
-**Korea Central에서 BYO AKS 프로비저닝이 성공했습니다(9분 40초).** 별도의 preview 등록 없이 진행했습니다.
 
 🟢 **실행**
 
-ARM 배포 기록으로 `azd`가 내부적으로 어떤 순서로 작업했는지 봅니다.
+Storage 속성을 확인합니다.
 
 ```powershell
-# 리소스 그룹의 ARM 배포 기록과 각 배포의 성공 여부를 표로 조회
-az deployment group list -g rg-foundry-byoaks-krc -o table
+# Storage 설정을 JSON으로 받아 BYO AKS와 관련된 필드만 출력
+$s = az storage account show -g $rg -n $st -o json | ConvertFrom-Json
+[pscustomobject]@{
+  Kind          = $s.kind
+  Sku           = $s.sku.name
+  MinTls        = $s.minimumTlsVersion
+  SharedKey     = $s.allowSharedKeyAccess
+  BlobPublic    = $s.allowBlobPublicAccess
+  PublicNetwork = $s.publicNetworkAccess
+} | Format-List
 ```
 
 📋 **예상 출력**
 
 ```text
-Policy-Get-aks-foundry-byoaks-krc        Succeeded
-Policy-Update-aks-foundry-byoaks-krc     Succeeded
-foundry-resources                        Succeeded
-byo-cluster-<...>                        Succeeded   (2건)
-byo-federation-access                    Succeeded
-byo-storage-access                       Succeeded
-byo-prerequisites                        Succeeded
+Kind          : StorageV2
+Sku           : Standard_ZRS
+MinTls        : TLS1_2
+SharedKey     : False
+BlobPublic    : False
+PublicNetwork : Disabled
 ```
 
 ⚠️ **주의**
 
-`Policy-*` 배포는 이 구독에 적용된 Azure Policy가 AKS에 Azure Policy 애드온(Gatekeeper)을 붙이면서 생긴 것으로, BYO AKS와 직접 관련은 없습니다. 클러스터에 `gatekeeper-system` namespace가 생긴 것도 같은 이유입니다. 구독에 따라 보이지 않을 수 있습니다.
+명령에 지정하지 않았는데도 **`PublicNetwork`가 `Disabled`**입니다. 검증 구독의 조직 정책(Azure Policy)이 Storage 공용 네트워크 접근을 강제로 껐기 때문이며, `azd provision`으로 만들었을 때도 같았습니다. 구독에 따라 `Enabled`로 나올 수 있습니다. `Disabled`이면 클러스터가 Storage에 닿지 못해 세션 스냅샷이 동작하지 않습니다. 해결 방법은 [05장 V2](05-verify-byo-aks.md#2-v2-세션-스냅샷과-복원)에서 다룹니다.
 
-### 4) 생성된 리소스와 agent hosting 구성
-
-👁️ **설명**
-
-리소스 그룹에 무엇이 생겼는지, Foundry 계정이 어떤 클러스터·identity·Storage와 연결되었는지 확인합니다. 리소스 이름의 접미사(`sif6d27f3zpag` 등)는 환경마다 다릅니다.
-
-🟢 **실행**
-
-```powershell
-# azd provision이 리소스 그룹에 만든 리소스 전체를 표로 조회
-az resource list -g rg-foundry-byoaks-krc -o table
-```
-
-📋 **예상 출력**
-
-검증 때 나온 목록을 역할별로 정리한 표입니다.
-
-| 이름 | 종류 | 역할 |
-| --- | --- | --- |
-| `aks-foundry-byoaks-krc` | AKS | 02에서 만든 클러스터 |
-| `aks-cog-sif6d27f3zpag` | Foundry 계정 (`Microsoft.CognitiveServices/accounts`) | agent hosting 구성이 들어가는 계정 |
-| `aks-cog-sif6d27f3zpag/byoaks-krc` | Foundry 프로젝트 | 에이전트가 배포되는 프로젝트 |
-| `cog-sif6d27f3zpag-hosting-mi` | User-assigned managed identity | Foundry가 AKS에 확장을 설치·관리할 때 쓰는 hosting identity |
-| `cog-sif6d27f3zpag-workload-mi` | User-assigned managed identity | 클러스터 안 Foundry 구성 요소가 Workload Identity로 쓰는 identity |
-| `stsif6d27f3zpag` | Storage 계정 | 세션 상태 스냅샷 저장소(고객 소유) |
-| `crsif6d27f3zpag` | Container Registry | 에이전트 이미지(원격 빌드) |
-| `appi-wccq2a3fwbnts`, `log-wccq2a3fwbnts` | App Insights, Log Analytics | 에이전트 트레이스·로그 |
-
-모든 리소스가 `koreacentral`에 만들어졌습니다. 모델 배포도 `Succeeded`입니다.
-
-```text
-gpt-oss-120b model=gpt-oss-120b v1 sku=GlobalStandard cap=10 state=Succeeded
-```
-
-🟢 **실행**
-
-`<foundry-account>`는 위 목록의 Foundry 계정 이름(예: `aks-cog-sif6d27f3zpag`)으로 바꿉니다.
-
-```powershell
-# Foundry 계정에 연결된 클러스터·identity·Storage 구성만 골라 조회
-az cognitiveservices account show -g rg-foundry-byoaks-krc -n <foundry-account> --query properties.agentHostingConfigurations
-```
-
-📋 **예상 출력**
-
-```json
-[
-  {
-    "name": "default",
-    "hostingType": "ManagedCluster",
-    "clusterResourceId": "/subscriptions/<subscription-id>/resourcegroups/rg-foundry-byoaks-krc/providers/Microsoft.ContainerService/managedClusters/aks-foundry-byoaks-krc",
-    "hostingManagementIdentityResourceId": ".../userAssignedIdentities/cog-sif6d27f3zpag-hosting-mi",
-    "workloadIdentityResourceId": ".../userAssignedIdentities/cog-sif6d27f3zpag-workload-mi",
-    "storageAccountResourceId": ".../storageAccounts/stsif6d27f3zpag"
-  }
-]
-```
-
-Foundry 계정의 `agentHostingConfigurations`에 클러스터, 두 identity, Storage 계정이 연결되어 있습니다. 포털의 Foundry 리소스 Agent hosting 화면에서도 같은 정보를 볼 수 있습니다.
-
-### 5) identity, 역할, Storage 속성
+### 3) identity 역할 할당
 
 👁️ **설명**
 
-`azd`가 만든 두 identity가 어떤 권한을 받았는지, 세션 스냅샷이 저장될 Storage가 어떤 설정인지 확인합니다. hosting identity는 클러스터에 확장을 설치하고 workload identity에 federated credential을 붙이는 권한만 갖고, 클러스터 안 구성 요소는 workload identity로 Storage에 세션 상태를 저장하는 구조입니다.
+연결 구조 그림의 역할 4개를 할당합니다. hosting identity는 클러스터를 읽고 확장을 설치하며, workload identity에 federated credential을 붙일 수 있어야 합니다. workload identity는 Storage에 세션 상태를 씁니다.
+
+| identity | 역할 | 범위 | 이유 |
+| --- | --- | --- | --- |
+| hosting | `Reader` | AKS | 클러스터 상태와 OIDC issuer 조회 |
+| hosting | `Kubernetes Extension Contributor` | AKS | `Microsoft.Foundry.HostedAgents` 확장 설치·업그레이드 |
+| hosting | `Managed Identity Federated Identity Credential Contributor` | workload identity | `foundry-system` ServiceAccount용 federated credential 생성 |
+| workload | `Storage Blob Data Contributor` | Storage | 세션 스냅샷 읽기·쓰기 |
 
 🟢 **실행**
 
-`<storage-account>`는 4)의 Storage 계정 이름으로 바꿉니다.
+```powershell
+# 새 identity는 Graph 복제가 늦을 수 있어 principal-type을 지정해 조회를 건너뜀
+# hosting identity: AKS 읽기, 확장 설치 권한
+az role assignment create --assignee-object-id $hostPid --assignee-principal-type ServicePrincipal `
+  --role "Reader" --scope $aksId -o none
+az role assignment create --assignee-object-id $hostPid --assignee-principal-type ServicePrincipal `
+  --role "Kubernetes Extension Contributor" --scope $aksId -o none
+# hosting identity: workload identity에 federated credential을 만들 권한
+az role assignment create --assignee-object-id $hostPid --assignee-principal-type ServicePrincipal `
+  --role "Managed Identity Federated Identity Credential Contributor" --scope $wlId -o none
+# workload identity: 세션 스냅샷 Storage 읽기·쓰기 권한
+az role assignment create --assignee-object-id $wlPid --assignee-principal-type ServicePrincipal `
+  --role "Storage Blob Data Contributor" --scope $stId -o none
+```
+
+🟢 **실행**
+
+identity별로 할당된 역할과 범위를 확인합니다.
 
 ```powershell
-# 그룹의 managed identity마다 할당된 역할을 "이름 | 역할 | 범위 끝 이름"으로 출력
-foreach ($mi in az identity list -g rg-foundry-byoaks-krc -o json | ConvertFrom-Json) {
+# 그룹의 managed identity마다 "이름 | 역할 | 범위 끝 이름"으로 출력
+foreach ($mi in az identity list -g $rg -o json | ConvertFrom-Json) {
   # --all로 구독 전체에서 이 identity의 역할 할당을 조회
   az role assignment list --assignee $mi.principalId --all -o json | ConvertFrom-Json |
     ForEach-Object { "{0} | {1} | {2}" -f $mi.name, $_.roleDefinitionName, ($_.scope -split '/')[-1] }
 }
-# 이름이 -workload-mi로 끝나는 workload identity 이름을 변수에 저장
-$wmi = (az identity list -g rg-foundry-byoaks-krc -o json | ConvertFrom-Json | Where-Object name -like '*-workload-mi').name
-# workload identity의 federated credential이 신뢰하는 ServiceAccount(subject) 목록 조회
-az identity federated-credential list -g rg-foundry-byoaks-krc --identity-name $wmi --query "[].subject" -o tsv
-# 세션 스냅샷용 Storage의 종류·SKU·공유 키·공개 접근·공용 네트워크 설정 조회
-az storage account show -g rg-foundry-byoaks-krc -n <storage-account> `
-  --query "{kind:kind,sku:sku.name,sharedKey:allowSharedKeyAccess,blobPublic:allowBlobPublicAccess,publicNetwork:publicNetworkAccess}"
 ```
 
 📋 **예상 출력**
 
-검증 때 확인한 결과를 정리했습니다. 명령의 실제 출력 형식(목록, JSON)과는 다릅니다.
-
-| identity | 역할 | 범위 |
-| --- | --- | --- |
-| hosting identity | `Kubernetes Extension Contributor` | AKS 클러스터 |
-| hosting identity | `Reader` | AKS 클러스터 |
-| hosting identity | `Managed Identity Federated Identity Credential Contributor` | workload identity |
-| workload identity | `Storage Blob Data Contributor` | Storage 계정 |
-
-workload identity에는 federated credential 3개가 생겼습니다. 모두 클러스터 OIDC issuer(`https://koreacentral.oic.prod-aks.azure.com/<tenant-id>/<guid>/`)를 신뢰합니다.
+역할 4개 할당에 **27초**가 걸렸습니다.
 
 ```text
-system:serviceaccount:foundry-system:foundry-controller
-system:serviceaccount:foundry-system:foundry-node-agent
-system:serviceaccount:foundry-system:foundry-telemetry-controller
+id-byoaks-<suffix>-hosting | Reader | aks-foundry-byoaks-krc
+id-byoaks-<suffix>-hosting | Kubernetes Extension Contributor | aks-foundry-byoaks-krc
+id-byoaks-<suffix>-hosting | Managed Identity Federated Identity Credential Contributor | id-byoaks-<suffix>-workload
+id-byoaks-<suffix>-workload | Storage Blob Data Contributor | stbyoaks<suffix>
 ```
 
-Storage 계정 속성:
-
-```text
-kind=StorageV2 sku=Standard_ZRS accessTier=Hot minTls=TLS1_2 allowSharedKeyAccess=False
-allowBlobPublicAccess=False isHnsEnabled=False publicNetworkAccess=Disabled
-```
-
-⚠️ **주의**
-
-공유 키와 공개 blob 접근은 꺼져 있고, **공용 네트워크 접근도 `Disabled`**로 만들어졌습니다. 이 검증 구독에서는 조직 정책이 공용 접근을 강제로 껐기 때문입니다. 이 상태로는 클러스터가 Storage에 닿지 못해 세션 스냅샷이 동작하지 않습니다. 해결 방법은 [05장 V2](05-verify-byo-aks.md#2-v2-세션-스냅샷과-복원)에서 다룹니다.
-
-### 6) 클러스터 쪽 변화
+### 4) Foundry 계정을 AKS에 연결해 생성
 
 👁️ **설명**
 
-`azd provision`이 끝나면 클러스터에 Foundry hosted agents 확장이 설치되고, `foundry-system` namespace와 프로젝트 namespace가 생깁니다.
+이 모듈의 핵심 단계입니다. `az cognitiveservices account create`의 preview 옵션 4개가 계정의 `agentHostingConfigurations`를 채웁니다.
+
+| 옵션 | 값 | 들어가는 속성 |
+| --- | --- | --- |
+| `--agent-hosting-cluster` | `$aksId` | `clusterResourceId` |
+| `--agent-hosting-management-identity` | `$hostId` | `hostingManagementIdentityResourceId` |
+| `--agent-hosting-workload-identity` | `$wlId` | `workloadIdentityResourceId` |
+| `--agent-hosting-storage` | `$stId` | `storageAccountResourceId` |
+
+Azure CLI는 계정을 만들기 전에 AKS를 사전 검사(kubelet identity, OIDC issuer, Workload Identity, network policy, `KataVmIsolation` sandbox 풀과 레이블, Storage 설정)합니다. 지정한 identity와 Storage는 검증 후 그대로 쓰고, 3)의 역할이 없으면 직접 할당합니다. 계정이 만들어지면 Foundry가 hosting identity로 클러스터에 `Microsoft.Foundry.HostedAgents` 확장을 설치합니다. 그래서 확장 설치가 끝날 때까지 명령이 돌아오지 않습니다.
+
+`--allow-project-management`는 이 계정 아래에 프로젝트를 만들 수 있게 하고, `--custom-domain`은 `https://<account>.services.ai.azure.com` 형식의 엔드포인트를 만듭니다.
 
 🟢 **실행**
 
 ```powershell
-# AKS에 설치된 클러스터 확장(Microsoft.Foundry.HostedAgents) 상태를 조회
-az k8s-extension list --cluster-type managedClusters -g rg-foundry-byoaks-krc -c aks-foundry-byoaks-krc -o table
-# foundry-system과 프로젝트 namespace가 생겼는지 확인
-kubectl get ns
-# foundry-system의 Deployment와 DaemonSet이 모두 Ready인지 확인
-kubectl get deploy,ds -n foundry-system
+# AKS를 agent hosting 대상으로 지정해 Foundry 계정 생성(약 8분 30초)
+# 사전 검사 → 계정 생성 → 클러스터 확장 설치 순서로 진행되며 완료까지 프롬프트가 돌아오지 않음
+az cognitiveservices account create -g $rg -n $acct -l $loc --kind AIServices --sku S0 `
+  --custom-domain $acct --allow-project-management --yes `
+  --agent-hosting-cluster $aksId `
+  --agent-hosting-management-identity $hostId `
+  --agent-hosting-workload-identity $wlId `
+  --agent-hosting-storage $stId -o none
+```
+
+📋 **예상 출력**
+
+2026-12-07 실제 출력입니다. preview 경고만 나오고 **8분 32초** 뒤에 끝났습니다.
+
+```text
+WARNING: Argument '--agent-hosting-cluster' is in preview and under development. Reference and support levels: https://aka.ms/CLI_refstatus
+WARNING: Argument '--agent-hosting-management-identity' is in preview and under development. Reference and support levels: https://aka.ms/CLI_refstatus
+WARNING: Argument '--agent-hosting-workload-identity' is in preview and under development. Reference and support levels: https://aka.ms/CLI_refstatus
+WARNING: Argument '--agent-hosting-storage' is in preview and under development. Reference and support levels: https://aka.ms/CLI_refstatus
+```
+
+⚠️ **주의**
+
+- `--agent-hosting-*` 옵션은 Azure CLI 2.94.0에서 확인했습니다. `unrecognized arguments`가 나오면 [01장 1)](01-prerequisites.md#1-도구와-확장-업데이트)대로 Azure CLI를 업데이트합니다.
+- 다른 창에서 `kubectl get ns -w`를 실행해 두면 명령이 도는 동안 `foundry-system` namespace가 생기는 것을 볼 수 있습니다.
+
+### 5) 모델 배포와 프로젝트 생성
+
+👁️ **설명**
+
+샘플 에이전트가 호출할 `gpt-oss-120b`를 GlobalStandard 10 capacity로 배포하고, 에이전트를 올릴 프로젝트를 만듭니다. 프로젝트가 만들어지면 Foundry가 클러스터에 그 프로젝트 전용 namespace를 만듭니다.
+
+🟢 **실행**
+
+```powershell
+# 샘플 azure.yaml과 같은 모델(OpenAI-OSS gpt-oss-120b v1, GlobalStandard 10) 배포
+az cognitiveservices account deployment create -g $rg -n $acct --deployment-name $model `
+  --model-format OpenAI-OSS --model-name $model --model-version 1 `
+  --sku-name GlobalStandard --sku-capacity 10 -o none
+# 시스템 할당 identity를 켠 프로젝트 생성
+az cognitiveservices account project create -g $rg -n $acct --project-name $proj -l $loc `
+  --assign-identity --display-name $proj --description "$proj Project" -o none
+# 04장에서 쓸 프로젝트 엔드포인트 조회
+$projEp = "https://$acct.services.ai.azure.com/api/projects/$proj"
+az cognitiveservices account project show -g $rg -n $acct --project-name $proj `
+  --query "properties.endpoints" -o json
+```
+
+📋 **예상 출력**
+
+모델 배포에 **7초**, 프로젝트 생성에 **32초**가 걸렸습니다.
+
+```json
+{
+  "AI Foundry API": "https://cog-byoaks-<suffix>.services.ai.azure.com/api/projects/byoaks-krc"
+}
+```
+
+### 6) 연결 결과 확인
+
+👁️ **설명**
+
+계정 쪽(ARM 속성)과 클러스터 쪽(확장, federated credential, Pod)에서 연결이 실제로 이루어졌는지 확인합니다.
+
+🟢 **실행**
+
+먼저 계정의 `agentHostingConfigurations`와 identity를 봅니다.
+
+```powershell
+# 계정 정보를 JSON으로 받아 PowerShell 객체로 변환
+$a = az cognitiveservices account show -g $rg -n $acct -o json | ConvertFrom-Json
+# 계정 identity 종류(시스템 할당 + hosting identity)
+$a.identity.type
+# AKS·identity·Storage가 연결된 agent hosting 구성
+$a.properties.agentHostingConfigurations | ConvertTo-Json
 ```
 
 📋 **예상 출력**
 
 ```text
-foundry-hosted-agents-6da51c47ee66 type=Microsoft.Foundry.HostedAgents state=Succeeded autoUpgrade=True releaseTrain=preview
+SystemAssigned, UserAssigned
+```
 
+```json
+{
+  "clusterResourceId": "/subscriptions/<subscription-id>/resourcegroups/rg-foundry-byoaks-krc-<suffix>/providers/Microsoft.ContainerService/managedClusters/aks-foundry-byoaks-krc",
+  "hostingManagementIdentityResourceId": "/subscriptions/<subscription-id>/resourcegroups/rg-foundry-byoaks-krc-<suffix>/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-byoaks-<suffix>-hosting",
+  "hostingType": "ManagedCluster",
+  "name": "default",
+  "storageAccountResourceId": "/subscriptions/<subscription-id>/resourceGroups/rg-foundry-byoaks-krc-<suffix>/providers/Microsoft.Storage/storageAccounts/stbyoaks<suffix>",
+  "workloadIdentityResourceId": "/subscriptions/<subscription-id>/resourcegroups/rg-foundry-byoaks-krc-<suffix>/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-byoaks-<suffix>-workload"
+}
+```
+
+- `hostingType: ManagedCluster`가 "Foundry 관리형 호스팅이 아니라 내 AKS를 쓴다"는 뜻입니다.
+- hosting identity는 계정의 user-assigned identity로도 붙어서 `identity.type`이 `SystemAssigned, UserAssigned`입니다.
+
+🟢 **실행**
+
+클러스터 쪽에서 확장과 federated credential을 확인합니다.
+
+```powershell
+# AKS에 설치된 Foundry hosted agents 확장 상태
+az k8s-extension list --cluster-type managedClusters -g $rg -c $aks -o table
+# 확장 설치 과정에서 workload identity에 생긴 federated credential의 subject
+az identity federated-credential list -g $rg --identity-name $wlMi --query "[].subject" -o tsv
+```
+
+📋 **예상 출력**
+
+확장 목록은 앞 세 열만 발췌했습니다.
+
+```text
+Name                                ExtensionType                   ProvisioningState
+----------------------------------  ------------------------------  -------------------
+foundry-hosted-agents-9f1bd34967be  Microsoft.Foundry.HostedAgents  Succeeded
+system:serviceaccount:foundry-system:foundry-node-agent
+system:serviceaccount:foundry-system:foundry-controller
+system:serviceaccount:foundry-system:foundry-telemetry-controller
+```
+
+- 3)에서 hosting identity에 준 `Kubernetes Extension Contributor`로 확장이, `Federated Identity Credential Contributor`로 federated credential 3개가 만들어졌습니다.
+- federated credential은 클러스터 OIDC issuer를 신뢰하므로, `foundry-system`의 세 ServiceAccount가 workload identity 토큰을 받아 Storage에 접근할 수 있습니다.
+
+🟢 **실행**
+
+`foundry-system` 구성 요소와 프로젝트 namespace를 확인합니다.
+
+```powershell
+# foundry-system과 프로젝트 namespace가 생겼는지 확인
+kubectl get ns
+# foundry-system의 Deployment와 DaemonSet이 모두 Ready인지 확인
+kubectl get deploy,ds -n foundry-system
+# 프로젝트 레이블로 프로젝트 namespace 이름을 찾아 저장(04, 05장에서 사용)
+$projNs = kubectl get ns -l foundry.ai/hosted-agent-project=true -o jsonpath='{.items[0].metadata.name}'
+kubectl get pods -n $projNs
+```
+
+📋 **예상 출력**
+
+```text
 NAME                            STATUS   AGE
-foundry-byoaks-krc-aea73f64d3   Active   3m27s
-foundry-system                  Active   8m17s
-gatekeeper-system               Active   12m
+default                         Active   35m
+foundry-byoaks-krc-527cb8e2df   Active   18m
+foundry-system                  Active   26m
+gatekeeper-system               Active   25m
+kube-node-lease                 Active   35m
+kube-public                     Active   35m
+kube-system                     Active   35m
 
 NAME                                           READY   UP-TO-DATE   AVAILABLE
 deployment.apps/foundry-activity-service       1/1     1            1
@@ -371,27 +474,149 @@ daemonset.apps/foundry-egress-proxy           1         1       agents.ai.azure.
 daemonset.apps/foundry-node-agent             1         1       agents.ai.azure.com/sandbox-node=true,kubernetes.azure.com/kata-vm-isolation=true
 daemonset.apps/foundry-system-log-collector   1         1       agents.ai.azure.com/sandbox-node=true,kubernetes.azure.com/kata-vm-isolation=true
 daemonset.apps/foundry-user-telemetry         1         1       agents.ai.azure.com/sandbox-node=true,kubernetes.azure.com/kata-vm-isolation=true
+
+NAME                                                              READY   STATUS    RESTARTS   AGE
+foundry-project-2b034aa4eae0651d06303585-6b14d7f51672-64ffkpsfj   1/1     Running   0          15m
 ```
 
-- `foundry-system` namespace에 Deployment 6개와 DaemonSet 4개가 생겼고 모두 Ready입니다.
-- DaemonSet은 `agents.ai.azure.com/sandbox-node=true`와 `kubernetes.azure.com/kata-vm-isolation=true` 레이블이 **모두** 있는 노드에만 배치됩니다. sandbox 풀을 늘리면 새 노드에도 자동으로 배치되는지는 05장 V4에서 확인합니다.
-- 프로젝트용 namespace `foundry-byoaks-krc-<id>`가 생겼습니다(레이블 `foundry.ai/hosted-agent-project=true`). 이 안에 프로젝트 텔레메트리 수집기 Pod 1개가 먼저 떠 있습니다.
-- `agents.ai.azure.com` 그룹의 CRD `sandboxtemplates.agents.ai.azure.com`이 추가됐습니다.
+- `foundry-system`은 4)의 계정 생성 중에, `foundry-byoaks-krc-<id>`는 5)의 프로젝트 생성 직후에 생겼습니다. 이 이름이 `<project-namespace>`(`$projNs`)입니다.
+- `foundry-system`에 Deployment 6개와 DaemonSet 4개가 생겼고 모두 Ready입니다. DaemonSet은 `agents.ai.azure.com/sandbox-node=true`와 `kubernetes.azure.com/kata-vm-isolation=true` 레이블이 **모두** 있는 sandbox 노드에만 배치됩니다.
+- 프로젝트 namespace에는 프로젝트 텔레메트리 수집기 Pod 1개가 먼저 떠 있습니다. `agents.ai.azure.com` 그룹의 CRD `sandboxtemplates.agents.ai.azure.com`도 추가됐습니다.
+
+👁️ **설명**
+
+Azure Portal에서도 연결 관계를 확인할 수 있습니다. Foundry 계정의 **Resource visualizer**를 열면 계정에서 hosting identity, workload identity, AKS 클러스터, Storage 계정, 프로젝트로 이어지는 관계가 그림으로 나옵니다. 아래 화면은 `azd provision`으로 만든 이전 검증 환경이라 리소스 이름이 이 모듈의 이름 규칙과 다르지만, 연결된 구성 요소는 같습니다.
+
+![Azure Portal Resource visualizer. Foundry 계정에서 hosting identity, workload identity, AKS 클러스터, Storage 계정, Foundry 프로젝트로 화살표가 이어진 화면](images/03-portal-resource-visualizer.png)
+
+### 7) ACR과 모니터링 준비
+
+👁️ **설명**
+
+04장에서 에이전트 이미지를 빌드해 올릴 ACR과, 에이전트 trace를 받을 App Insights를 만듭니다.
+
+- **ACR**: sandbox Pod는 AKS 노드(kubelet identity)가 이미지를 받아 실행하므로, kubelet identity에 `AcrPull`을 줍니다.
+- **App Insights**: Log Analytics 기반으로 만들고, 프로젝트에 `AppInsights` 연결을 추가합니다. 에이전트의 trace와 로그가 이 연결을 통해 App Insights로 전송됩니다(05장 V3).
 
 🟢 **실행**
 
-프로젝트 namespace의 NetworkPolicy를 확인합니다. `<project-namespace>`는 위 `kubectl get ns`의 `foundry-byoaks-krc-<id>`입니다.
+```powershell
+# 에이전트 이미지 레지스트리(Premium, 관리자 계정 비활성) 생성
+az acr create -g $rg -n $acr -l $loc --sku Premium --admin-enabled false -o none
+$acrId = az acr show -g $rg -n $acr --query id -o tsv
+# AKS 노드가 이미지를 받을 수 있도록 kubelet identity에 AcrPull 할당
+$kubeletOid = az aks show -g $rg -n $aks --query identityProfile.kubeletidentity.objectId -o tsv
+az role assignment create --assignee-object-id $kubeletOid --assignee-principal-type ServicePrincipal `
+  --role "AcrPull" --scope $acrId -o none
+```
+
+🟢 **실행**
 
 ```powershell
-# Foundry가 프로젝트 namespace에 만든 기본 차단·허용 egress 정책을 조회
-kubectl get networkpolicy -n <project-namespace>
+# Log Analytics 작업 영역과 작업 영역 기반 App Insights 생성
+az monitor log-analytics workspace create -g $rg -n $law -l $loc --retention-time 30 -o none
+$lawId = az monitor log-analytics workspace show -g $rg -n $law --query id -o tsv
+az monitor app-insights component create -g $rg --app $appi -l $loc --kind web `
+  --application-type web --workspace $lawId -o none
+# 프로젝트 연결에 넣을 App Insights 리소스 ID와 연결 문자열 조회
+$appiId   = az monitor app-insights component show -g $rg --app $appi --query id -o tsv
+$appiConn = az monitor app-insights component show -g $rg --app $appi --query connectionString -o tsv
+```
+
+🟢 **실행**
+
+프로젝트에 App Insights 연결을 추가합니다. `az cognitiveservices account project connection create`는 아직 `AppInsights` 범주를 받지 못해서 ARM REST API를 `az rest`로 직접 호출합니다.
+
+```powershell
+# 연결 정의(범주 AppInsights, 연결 문자열을 키로 사용)를 임시 파일로 작성
+$body = @{ properties = @{
+  category      = 'AppInsights'
+  authType      = 'ApiKey'
+  target        = $appiId
+  isSharedToAll = $true
+  credentials   = @{ key = $appiConn }
+  metadata      = @{ ApiType = 'Azure'; ResourceId = $appiId }
+} } | ConvertTo-Json -Depth 5
+$tmp = New-TemporaryFile
+Set-Content $tmp $body
+# 프로젝트 하위 connections 리소스로 PUT
+$acctId = az cognitiveservices account show -g $rg -n $acct --query id -o tsv
+az rest --method put --url "https://management.azure.com$acctId/projects/$proj/connections/$appi-conn?api-version=2025-06-01" `
+  --body "@$tmp" -o none
+# 연결 문자열이 들어 있는 임시 파일 삭제
+Remove-Item $tmp
+# 프로젝트 연결 목록 확인
+az cognitiveservices account project connection list -g $rg -n $acct --project-name $proj -o table
 ```
 
 📋 **예상 출력**
 
-검증 때 나온 NetworkPolicy를 대상별로 정리한 표입니다.
+ACR 생성에 **26초**, Log Analytics와 App Insights 생성에 약 **1분**이 걸렸습니다.
 
-| NetworkPolicy (프로젝트 namespace) | 대상 |
+```text
+Name                           ResourceGroup
+-----------------------------  ------------------------------
+appi-byoaks-<suffix>-conn      rg-foundry-byoaks-krc-<suffix>
+```
+
+⚠️ **주의**
+
+`azd provision`은 ACR을 프로젝트 연결로도 등록하고 프로젝트 identity에도 `AcrPull`을 주지만, 이 수동 절차에서는 kubelet identity의 `AcrPull`만으로 04장의 배포와 호출이 성공했습니다.
+
+### 8) 본인에게 Foundry 데이터 평면 역할 부여
+
+👁️ **설명**
+
+04장에서 에이전트 버전을 만들고 호출하는 API는 Foundry **데이터 평면** API입니다. 구독 Owner라도 데이터 평면 역할이 없으면 `403`이 납니다. Foundry 계정 범위로 본인에게 `Foundry User`를 할당합니다.
+
+🟢 **실행**
+
+```powershell
+# 로그인한 사용자의 개체 ID와 Foundry 계정 ID 조회
+$me     = az ad signed-in-user show --query id -o tsv
+$acctId = az cognitiveservices account show -g $rg -n $acct --query id -o tsv
+# 에이전트 생성·호출에 필요한 데이터 평면 역할을 계정 범위로 할당
+az role assignment create --assignee-object-id $me --assignee-principal-type User `
+  --role "Foundry User" --scope $acctId -o none
+# 할당된 역할 이름 확인
+az role assignment list --assignee $me --scope $acctId --query "[].roleDefinitionName" -o tsv
+```
+
+📋 **예상 출력**
+
+```text
+Foundry User
+```
+
+⚠️ **주의**
+
+Foundry 기본 제공 역할 이름이 바뀌어 예전 이름인 `Azure AI User`로는 할당되지 않습니다. 2026-12-07 기준 이름은 `Foundry User`, `Foundry Project Manager`, `Foundry Owner`, `Foundry Account Owner` 등입니다. 역할이 반영되기까지 1\~2분이 걸릴 수 있습니다.
+
+### 9) 프로젝트 namespace의 NetworkPolicy 확인
+
+👁️ **설명**
+
+02장에서 network policy 엔진을 필수로 요구한 이유를 확인합니다. Foundry는 프로젝트 namespace에 기본 차단(`default-deny`) 정책을 만들고, 허용할 egress만 따로 엽니다.
+
+🟢 **실행**
+
+```powershell
+# Foundry가 프로젝트 namespace에 만든 기본 차단·허용 egress 정책 조회
+kubectl get networkpolicy -n $projNs
+```
+
+📋 **예상 출력**
+
+```text
+NAME                                         POD-SELECTOR
+foundry-p-e6d62bde853d91e63113-otlp-egress   app.kubernetes.io/component=sandbox,app.kubernetes.io/managed-by=foundry-controller,foundry.ai/telemetry-enabled=true
+foundry-project-2b034aa4eae0651d06303585     foundry.ai/project-collector=foundry-project-2b034aa4eae0651d06303585
+foundry-sandbox-default-deny                 <none>
+foundry-sandbox-egress                       app.kubernetes.io/component=sandbox,app.kubernetes.io/managed-by=foundry-controller
+foundry-sandbox-egress-partial               agents.ai.azure.com/traffic-inspection=Partial,app.kubernetes.io/component=sandbox,app.kubernetes.io/managed-by=foundry-controller
+```
+
+| NetworkPolicy | 대상 |
 | --- | --- |
 | `foundry-sandbox-default-deny` | 모든 Pod (기본 차단) |
 | `foundry-sandbox-egress` | sandbox Pod의 허용 egress |
@@ -399,26 +624,24 @@ kubectl get networkpolicy -n <project-namespace>
 | `foundry-project-<id>` | 프로젝트 텔레메트리 수집기 |
 | `foundry-p-<id>-otlp-egress` | 텔레메트리가 켜진 sandbox Pod의 OTLP 전송 |
 
-⚠️ **주의**
-
-02에서 network policy를 필수로 요구한 이유가 여기에 있습니다. Foundry가 프로젝트 namespace에 기본 차단(`default-deny`) 정책을 만들고, 허용할 egress만 따로 엽니다. 포털 화면 캡처는 이번 검증에서 생략하고 CLI 출력으로 대신했습니다.
-
 ## 완료 체크포인트
 
-- `azd provision`이 `SUCCESS: Your application was provisioned in Azure ...`로 끝났다.
+- `az identity list`에 hosting/workload identity 2개가 있고, 3)의 역할 4개가 할당되어 있다.
 - Foundry 계정의 `agentHostingConfigurations`에 `hostingType: ManagedCluster`와 내 클러스터 ID가 있다.
-- hosting identity에 `Kubernetes Extension Contributor`, workload identity에 `Storage Blob Data Contributor`가 할당되어 있다.
-- `Microsoft.Foundry.HostedAgents` 확장이 `Succeeded`이고, `foundry-system`의 Deployment 6개와 DaemonSet 4개가 Ready다.
-- 프로젝트 namespace 이름(`<project-namespace>`)을 적어 두었다. 04, 05장에서 씁니다.
+- `Microsoft.Foundry.HostedAgents` 확장이 `Succeeded`이고, workload identity에 federated credential 3개가 있다.
+- `foundry-system`의 Deployment 6개와 DaemonSet 4개가 Ready다.
+- 모델 배포 `gpt-oss-120b`와 프로젝트 `byoaks-krc`가 있고, 프로젝트 namespace(`$projNs`)가 생겼다.
+- ACR, App Insights 연결이 있고, 본인에게 `Foundry User`가 할당되어 있다.
 
 ## 트러블슈팅
 
 | 증상 | 확인 명령 | 조치 |
 | --- | --- | --- |
-| `azd provision`이 `agentHosting`을 무시하고 관리형 호스팅으로 진행하거나 매개변수 오류가 난다 | `azd extension list`, `$env:AZD_ALPHA_ENABLE_AGENTS_BYO_AKS` | `azure.ai.projects` 1.1.2 이상인지, 같은 셸에 preview flag가 `true`인지 확인합니다 |
-| preflight가 AKS 요구사항 오류로 멈춘다 | `& "$repo\scripts\Test-AksRequirements.ps1" -ResourceGroup rg-foundry-byoaks-krc -Name aks-foundry-byoaks-krc` | 실패한 항목을 02장 4) 기준으로 고친 뒤 다시 실행합니다 |
-| 권한 오류(역할 할당 실패)로 배포가 멈춘다 | `az role assignment list --include-inherited ...` | Owner 또는 User Access Administrator가 필요합니다. 권한이 없으면 2)의 주의대로 identity와 Storage를 미리 만들어 지정합니다 |
-| `foundry-system` DaemonSet의 DESIRED가 0이다 | `kubectl get nodes -L agents.ai.azure.com/sandbox-node,kubernetes.azure.com/kata-vm-isolation` | sandbox 노드에 두 레이블이 모두 있는지 확인합니다 |
-| `foundry-controller` 로그에 `InitializeSnapshotStorage Outcome=Degraded`가 반복된다 | `kubectl logs -n foundry-system deploy/foundry-controller --since=10m` | Storage 공용 접근이 막혀 있습니다. 05장 V2의 Blob private endpoint를 추가합니다 |
+| `--agent-hosting-cluster`가 `unrecognized arguments` | `az version` | Azure CLI를 2.94.0 이상으로 업데이트합니다 |
+| 4)가 AKS 사전 검사 오류로 멈춘다 | `& "$repo\scripts\Test-AksRequirements.ps1" -ResourceGroup $rg -Name $aks` | 실패한 항목을 02장 기준으로 고친 뒤 다시 실행합니다 |
+| 역할 할당이 `AuthorizationFailed`로 실패한다 | `az role assignment list --assignee <내 UPN> --include-inherited -o table` | Owner 또는 User Access Administrator가 필요합니다. 권한이 없으면 관리자에게 2), 3)을 요청하고 4)에서 그 리소스 ID를 지정합니다 |
+| 4)가 끝났는데 `foundry-system`이 없다 | `az k8s-extension list --cluster-type managedClusters -g $rg -c $aks -o table` | 확장이 `Creating`이면 기다리고, `Failed`면 3)의 hosting identity 역할을 확인합니다 |
+| 7)의 연결 생성이 `400`으로 실패한다 | `$appiConn` 값 | 연결 문자열이 비어 있지 않은지, `api-version=2025-06-01`인지 확인합니다 |
+| 04장 API 호출이 `403` | `az role assignment list --assignee $me --scope $acctId -o table` | 8)의 `Foundry User` 할당을 확인하고 1\~2분 뒤 다시 시도합니다 |
 
 이전 모듈: [02. AKS 프로비저닝](./02-provision-aks.md) · 다음 모듈: [04. 에이전트 배포와 호출](./04-deploy-invoke-agent.md)

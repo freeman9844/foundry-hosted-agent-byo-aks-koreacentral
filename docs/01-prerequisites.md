@@ -52,10 +52,10 @@ BYO AKS는 preview 기능이라 `azd`와 확장 버전 차이가 그대로 동�
 | 도구 | 검증 버전 | 비고 |
 | --- | --- | --- |
 | PowerShell | 7.x (Windows) | 가이드의 모든 명령 기준 |
-| Azure CLI (`az`) | 2.94.0 | `aks-preview` 22.0.0b17, `application-insights` 1.2.3 확장 |
+| Azure CLI (`az`) | 2.94.0 | 03장의 `az cognitiveservices account create --agent-hosting-*` 옵션이 이 버전에 들어 있음. `aks-preview` 22.0.0b17, `application-insights` 1.2.3 확장 |
 | Azure Developer CLI (`azd`) | 1.40.1 | `microsoft.foundry` 확장 번들 1.3.0 |
 | azd 확장 `azure.ai.agents` | 1.3.0 | `azd ai agent ...` 명령 |
-| azd 확장 `azure.ai.projects` | 1.1.2 | BYO AKS(`agentHosting`) 프로비저닝 |
+| azd 확장 `azure.ai.projects` | 1.1.2 | 04장 8)의 azd 환경과 05장의 `azd deploy`·`azd ai agent`에서 사용 |
 | `kubectl` | v1.37.2 | |
 | `kubelogin` | v0.2.22 | Entra ID 기반 AKS kubeconfig 변환 |
 
@@ -209,7 +209,7 @@ quota는 sandbox 풀을 2대로 늘리는 [05장 V4](05-verify-byo-aks.md#4-v4-s
 ⚠️ **주의**
 
 - **데이터 처리 위치:** Korea Central에서 `gpt-oss-120b`는 GlobalStandard와 DeveloperTier로만 제공되고, 리전 내 처리(Standard) SKU는 없습니다. 이 가이드는 샘플 기본값인 **GlobalStandard**를 쓰므로, Foundry 리소스와 AKS가 Korea Central에 있더라도 **모델 추론은 Korea Central 밖에서 처리될 수 있습니다.** 데이터 상주 요구사항이 있다면 리전 내 처리 SKU를 제공하는 모델로 바꿔야 합니다.
-- **Preview 범위:** BYO AKS는 public preview이며, Learn의 [사전 요구사항 문서](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/hosted-agent-own-aks-prerequisites)(2026-12-03 갱신)에는 구독 승인이나 별도 등록 절차가 없습니다. 이번 검증도 별도 등록 없이 Korea Central에서 성공했습니다. 샘플 README에 남아 있는 "preview가 승인된 구독·리전" 문구는 이전 단계의 안내로 보입니다. 다만 Learn에 지원 리전 목록이 따로 나와 있지 않으므로, 다른 리전은 03장의 `azd provision` 결과로 확인합니다.
+- **Preview 범위:** BYO AKS는 public preview이며, Learn의 [사전 요구사항 문서](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/hosted-agent-own-aks-prerequisites)(2026-12-03 갱신)에는 구독 승인이나 별도 등록 절차가 없습니다. 이번 검증도 별도 등록 없이 Korea Central에서 성공했습니다. 샘플 README에 남아 있는 "preview가 승인된 구독·리전" 문구는 이전 단계의 안내로 보입니다. 다만 Learn에 지원 리전 목록이 따로 나와 있지 않으므로, 다른 리전은 03장의 Foundry 계정 생성 결과로 확인합니다.
 
 ## 완료 체크포인트
 
@@ -225,7 +225,7 @@ quota는 sandbox 풀을 2대로 늘리는 [05장 V4](05-verify-byo-aks.md#4-v4-s
 | `azd extension list`에 `1.0.0-beta.*` 버전이 보인다 | `azd extension list` | `azd extension upgrade --all`을 실행하고, 그래도 안 되면 `azd` 자체를 `winget upgrade`로 올린 뒤 새 터미널에서 다시 확인합니다 |
 | `azd version`이 업그레이드 전 버전을 보여 준다 | `Get-Command azd \| Select-Object Source` | 기존 터미널은 이전 PATH를 쥐고 있습니다. 새 터미널을 엽니다 |
 | `--query`의 JMESPath가 `az.cmd`에서 깨진다 | 같은 명령을 `-o json`으로 실행 | `-o json \| ConvertFrom-Json`으로 받아 `Where-Object`로 거릅니다 |
-| 역할 목록에 Owner가 없다 | `az role assignment list --include-inherited ...` | 구독 관리자에게 Owner 또는 User Access Administrator + Contributor를 요청합니다. 03장의 `azd provision`이 identity와 역할 할당을 만듭니다 |
+| 역할 목록에 Owner가 없다 | `az role assignment list --include-inherited ...` | 구독 관리자에게 Owner 또는 User Access Administrator + Contributor를 요청합니다. 03장에서 identity를 만들고 역할을 직접 할당합니다 |
 | DASv5 quota 여유가 16 vCPU 미만이다 | `az vm list-usage -l koreacentral -o table` | 포털의 할당량 화면에서 증설을 요청하거나, V4 확장 단계를 건너뜁니다 |
 
 이전 모듈: [00. 개요](../README.md) · 다음 모듈: [02. AKS 프로비저닝](./02-provision-aks.md)
