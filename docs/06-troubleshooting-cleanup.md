@@ -231,6 +231,6 @@ False
 | 8 | Windows `az.cmd`에서 `--query`의 JMESPath 인용이 깨짐 | `cmd.exe`를 거치며 따옴표·특수문자가 해석됨 | `-o json \| ConvertFrom-Json`으로 받아 PowerShell에서 필터링 | [01장 3)](01-prerequisites.md#3-권한-quota-리전-가용성-확인) |
 | 9 | (이전 azd 흐름) `azd down`이 `409 RequestConflict ... provisioning state is not terminal`로 실패 | 프로젝트·계정 삭제가 비동기로 진행 중 | 기다린 뒤 다시 실행. 이 가이드는 이제 `az group delete` 후 purge하므로 이 단계가 없습니다 | [2)](#2-리소스-그룹-삭제와-foundry-계정-purge) |
 | 10 | 정리한 뒤 **같은 이름**의 Foundry 계정으로 다시 배포하면 `409 ... workspace identity changed`, 호출은 `404 ... Subdomain does not map to a resource` | purge한 이전 계정과 같은 이름·서브도메인이 되어 이전 에이전트와 라우팅 정보가 남아 있음(이전 azd 흐름에서 같은 환경 이름을 재사용해 겪음) | 다시 실습할 때는 02장 2)를 다시 실행해 **새 접미사**(새 이름)로 시작합니다 | [02장 2)](02-provision-aks.md#2-변수-설정과-버전vm-크기-확인) |
-| 11 | egress 정책을 Enforced로 바꾼 뒤 에이전트 호출이 `egress_policy_denied`(HTTP 403) | 같은 계정의 모델 엔드포인트(`/openai/v1/chat/completions`)와 텔레메트리 호스트도 기본 Deny 대상 | Audit의 App Insights egress 결정 기록으로 필요한 호스트를 찾아 허용 규칙 추가 후 새 세션으로 호출 | [05장 3)](05-egress-control.md#3-에이전트-버전에-정책-연결하고-audit-관찰) |
+| 11 | egress 정책을 Enforced로 바꾼 뒤 에이전트 호출이 `egress_policy_denied`(HTTP 403) | 같은 계정의 모델 엔드포인트(`/openai/v1/chat/completions`)와 텔레메트리 호스트도 기본 Deny 대상 | Audit의 App Insights egress 결정 기록으로 필요한 호스트를 찾아 허용 규칙 추가 후 새 세션으로 호출 | [05장 4)](05-egress-control.md#4-특정-url만-허용할-때-반드시-열어야-할-url) |
 
 이전 모듈: [05. 에이전트 egress 통제](./05-egress-control.md) · 다음 모듈: [00. 개요](../README.md)

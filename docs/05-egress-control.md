@@ -42,6 +42,7 @@ sandbox 노드마다 `foundry-egress-proxy` DaemonSet이 떠 있습니다. 세�
 |---|---|---|
 | 1) 기준선 | 없음 | 두 호스트 모두 HTTP 200 |
 | 2), 3) Audit | GitHub만 허용, 기본 Deny, `Audit` | 두 호스트 모두 200, `example.com`은 "거부했을 요청"으로 기록 |
+| 4) 허용 목록 | (참고) Enforced 전환용 | 에이전트 서비스에 반드시 열어야 할 URL과 규칙 JSON |
 
 ⚠️ **주의**
 
@@ -367,7 +368,49 @@ $q = @(
 
 - **Audit은 차단하지 않고 기록만 합니다.** 그래서 `example.com`도, 에이전트 자신의 모델 호출도 그대로 통과하고 응답도 정상입니다. 허용 목록 밖 요청이 무엇인지는 위처럼 프록시 로그와 App Insights의 egress 결정 기록으로 확인합니다.
 - **`mode`를 `Enforced`로 바꾸면 기록에 그치지 않고 호출 자체가 막힙니다.** 허용 목록 밖 요청은 egress 프록시가 HTTP 403(`egress_policy_denied`)으로 바로 돌려보냅니다. 검증에서는 위 목록의 모델 호출(`/openai/v1/chat/completions`)까지 막혀 에이전트 응답이 실패했습니다. 같은 계정의 모델 엔드포인트라도 자동으로 허용되지 않습니다.
-- 따라서 Enforced로 바꾸기 전에, Audit 기록에서 찾은 호스트를 허용 규칙(`rules`)에 먼저 추가합니다. 이 실습에서는 모델(`<foundry-account>.services.ai.azure.com`, 경로 `/openai/*`), App Insights 수집(`*.in.applicationinsights.azure.com`), Azure Monitor SDK 설정(`settings.sdk.monitor.azure.com`), Agent 365 trace(`agent365.svc.cloud.microsoft`)를 허용하자 Enforced에서도 정상 응답했습니다. 텔레메트리 호스트만 빠뜨리면 응답은 정상이지만 trace가 조용히 사라집니다.
+- 따라서 Enforced로 바꾸기 전에, Audit 기록에서 찾은 호스트를 허용 규칙(`rules`)에 먼저 추가합니다. 에이전트 서비스에 꼭 필요한 호스트는 4)에 정리했습니다.
+
+### 4) 특정 URL만 허용할 때 반드시 열어야 할 URL
+
+👁️ **설명**
+
+[공식 문서](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/add-hosted-agent-guardrails#how-egress-rules-are-evaluated)에는 "플랫폼에 꼭 필요한 기본 도메인은 런타임이 자동으로 허용하므로 규칙이 필요 없다"고만 적혀 있고, 구체적인 목록은 공개되어 있지 않습니다. 그래서 이 실습의 Audit·Enforced 기록(2026-12-06, Korea Central BYO AKS, `agent-framework` 샘플)에서 실제로 나간 요청을 기준으로 정리했습니다.
+
+| 구분 | `match.host` | `match.path` | 용도 | 허용하지 않으면 (Enforced) |
+| --- | --- | --- | --- | --- |
+| 자동 허용 | `<foundry-account>.services.ai.azure.com` | `/api/projects/<project>/storage/*` | 대화·세션 상태 저장 | 규칙 불필요. 플랫폼 규칙 `foundry-token-injection`이 허용합니다 |
+| **필수** | `<foundry-account>.services.ai.azure.com` | `/openai/*` | 모델 호출(`/openai/v1/chat/completions`) | 403 `egress_policy_denied`로 **에이전트 응답 실패** |
+| 권장 | `*.in.applicationinsights.azure.com` | (없음) | App Insights 수집(`/v2.1/track`). 리전마다 앞부분이 달라 와일드카드를 씁니다(관측값 `westus-0`) | 응답은 정상, App Insights trace 유실 |
+| 권장 | `settings.sdk.monitor.azure.com` | (없음) | Azure Monitor OpenTelemetry SDK 동적 설정 조회 | 응답은 정상, 설정 조회 실패 |
+| 권장 | `agent365.svc.cloud.microsoft` | (없음) | Agent 365 OTLP trace 전송 | 응답은 정상, Agent 365 trace 유실 |
+| 업무용 | 예: `api.github.com` | 필요하면 지정 | 에이전트 코드·도구가 부르는 외부 API | 해당 도구 호출 실패 |
+
+- 같은 Foundry 계정 호스트라도 **경로별로** 판정합니다. 자동 허용은 `/api/projects/.../storage/*`뿐이라 모델 경로 `/openai/*`는 직접 열어야 합니다.
+- Entra 토큰 발급용 `login.microsoftonline.com`은 기록에 나타나지 않았고, 이 호스트 없이도 Enforced에서 정상 응답했습니다.
+- 모델 엔드포인트를 `*.openai.azure.com`이나 `*.cognitiveservices.azure.com` 형식으로 설정한 코드라면 그 호스트를 대신 허용합니다. MCP 서버, 검색, 패키지 저장소 같은 도구를 붙였다면 Audit으로 해당 호스트를 다시 찾습니다.
+
+`.azure\egress-audit.json`의 `rules`에 넣을 허용 규칙입니다. `<foundry-account>`를 실제 계정 이름(`$acct`)으로 바꾸고, `mode`를 `Enforced`로 바꿔 2)처럼 PUT합니다. 규칙은 위에서부터 처음 맞는 것이 적용되므로 거부 규칙이 있다면 그 앞에 둡니다.
+
+```json
+{ "name": "allow-foundry-model",       "ruleType": "Fqdn", "match": { "host": "<foundry-account>.services.ai.azure.com", "path": "/openai/*" }, "action": { "actionType": "Allow" } },
+{ "name": "allow-appinsights-ingest",  "ruleType": "Fqdn", "match": { "host": "*.in.applicationinsights.azure.com" },  "action": { "actionType": "Allow" } },
+{ "name": "allow-azmon-sdk-settings",  "ruleType": "Fqdn", "match": { "host": "settings.sdk.monitor.azure.com" },      "action": { "actionType": "Allow" } },
+{ "name": "allow-agent365-otlp",       "ruleType": "Fqdn", "match": { "host": "agent365.svc.cloud.microsoft" },        "action": { "actionType": "Allow" } }
+```
+
+검증 기록(Enforced, 기본 Deny, `api.github.com` 허용 규칙은 공통, 매번 새 세션으로 호출):
+
+| 추가한 허용 규칙 | 에이전트 응답 | 텔레메트리 판정 |
+| --- | --- | --- |
+| 없음 | ❌ 403 `egress_policy_denied` (`path: /openai/v1/chat/completions`) | `DefaultDeny` |
+| 모델(`/openai/*`)만 | ✅ `EGRESS-ENFORCED-MODEL-OK` | App Insights, SDK 설정, Agent 365 모두 `DefaultDeny` |
+| 위 표의 필수·권장 4개 | ✅ `EGRESS-ENFORCED-FULL-OK` | 모두 `MatchedAllowRule` |
+
+⚠️ **주의**
+
+- 이 목록은 이 샘플 에이전트에서 관측한 결과입니다. 플랫폼이 자동 허용하는 도메인은 바뀔 수 있으니, 에이전트 코드나 SDK 버전을 바꾸면 Audit 모드에서 3)의 KQL로 `AuditWouldDeny`를 다시 확인한 뒤 Enforced로 바꿉니다.
+- egress 정책이 붙은 세션은 TCP 80·443으로만 나갈 수 있습니다. OTLP collector(4318)나 DB 직접 연결(5432)처럼 다른 포트를 쓰는 호출은 허용 규칙과 관계없이 실패합니다.
+- 프록시가 HTTPS를 검사하므로 TLS 검증을 끄지 말고, 런타임이 넣어 주는 `SSL_CERT_FILE`·`REQUESTS_CA_BUNDLE` CA 번들을 사용합니다.
 
 ## 완료 체크포인트
 
@@ -381,7 +424,7 @@ $q = @(
 | --- | --- | --- |
 | `azd deploy`가 `The RAI policy '...' was not found`(HTTP 400) | `az rest --method get --url "$raiBase/<policy-name>?api-version=2026-09-01"` | 정책을 먼저 만들고, `raiPolicyName`이 계정 이름을 포함한 전체 ARM ID인지 확인합니다. 실패하면 새 버전이 만들어지지 않습니다 |
 | 정책 PUT이 `InvalidEgressRuleHost` | 규칙의 `match.host` | `https://`나 경로를 빼고 호스트만 넣습니다. 경로는 `match.path`로 지정합니다 |
-| `mode`를 `Enforced`로 바꾼 뒤 호출이 `egress_policy_denied`(HTTP 403) | 오류 본문의 `host`·`path`, 3)의 App Insights KQL | 필요한 호스트를 허용 규칙에 추가하고 `--new-session`으로 다시 호출합니다 |
+| `mode`를 `Enforced`로 바꾼 뒤 호출이 `egress_policy_denied`(HTTP 403) | 오류 본문의 `host`·`path`, 3)의 App Insights KQL | 4)의 필수 URL(모델 `/openai/*`)과 필요한 호스트를 허용 규칙에 추가하고 `--new-session`으로 다시 호출합니다 |
 | 정책을 바꿨는데 결과가 그대로다 | `kubectl get pod <sbx-pod> -n <project-namespace> -o jsonpath='{.metadata.labels}'` | 실행 중인 세션은 정책을 다시 읽지 않습니다. `--new-session`으로 새 세션을 만들고 템플릿 레이블의 버전 번호를 확인합니다 |
 | App Insights egress 결정 조회가 비어 있다 | KQL의 `ago(30m)` 범위 | 수집 지연이 있으니 2, 3분 뒤 다시 조회하고, 범위가 호출 시각을 포함하는지 확인합니다 |
 

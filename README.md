@@ -111,7 +111,7 @@ flowchart LR
 | 02 | [AKS 프로비저닝](docs/02-provision-aks.md) | `az aks create`/`az aks nodepool add`로 Kata sandbox 풀이 있는 AKS를 만들고 요구사항을 검사합니다. |
 | 03 | [Foundry 프로비저닝](docs/03-provision-foundry.md) | 관리 ID·Storage·역할 할당을 만들고 `az cognitiveservices account create --agent-hosting-*`로 Foundry 계정을 AKS에 연결한 뒤, 클러스터에 생긴 구성 요소를 확인합니다. |
 | 04 | [에이전트 배포와 호출](docs/04-deploy-invoke-agent.md) | `az acr build`로 이미지를 만들고 `az rest`로 버전 생성·모델 권한·멀티턴 호출·세션 로그를 단계별로 확인한 뒤, 05장용 azd 환경을 구성합니다. |
-| 05 | [에이전트 egress 통제](docs/05-egress-control.md) | egress 정책을 Audit 모드로 에이전트 버전에 연결하고, 허용·거부 기록으로 에이전트가 호출하는 호스트를 확인합니다. |
+| 05 | [에이전트 egress 통제](docs/05-egress-control.md) | egress 정책을 Audit 모드로 에이전트 버전에 연결하고, 허용·거부 기록으로 에이전트가 호출하는 호스트를 확인합니다. Enforced 전환 시 반드시 열어야 할 URL도 정리합니다. |
 | 06 | [회고, 트러블슈팅, 정리](docs/06-troubleshooting-cleanup.md) | 추가 검증 결과(Kata 격리, 스냅샷, trace, 스케일링)와 preview 제약을 정리하고 전체 리소스를 삭제합니다. |
 
 02장 이후 새 PowerShell 창에서 다시 들어올 때의 최소 시작점은 아래와 같습니다. 자세한 명령은 각 모듈의 "0. 새 셸에서 상태 복구"에 있습니다.
