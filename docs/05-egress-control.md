@@ -224,9 +224,31 @@ RAI 정책은 **에이전트 버전**에 연결됩니다. `azure.yaml`의 에이
 
 🟢 **실행**
 
-`work\sample\azure.yaml`의 `agent-framework-agent-basic-responses-byoaks` 서비스에서 `name:` 줄 바로 아래에 다음을 추가합니다(들여쓰기는 `name:`과 같게). `"$raiBase/egress-audit" -replace '^https://management\.azure\.com'`를 실행하면 전체 ID를 그대로 복사할 수 있습니다.
+`work\sample\azure.yaml`의 에이전트 서비스(`agent-framework-agent-basic-responses-byoaks`)에서 `name:` 줄 바로 아래에 `policies`를 추가합니다. 파일 맨 위의 프로젝트 `name:`(들여쓰기 없음)과 구분하려고 4칸 들여쓴 줄만 찾습니다.
 
-```yaml
+```powershell
+# 2)에서 만든 정책의 전체 ARM ID(management.azure.com 접두사 제거)
+$policyId = "$raiBase/egress-audit" -replace '^https://management\.azure\.com'
+$yaml = "$repo\work\sample\azure.yaml"
+$text = Get-Content $yaml -Raw
+# 파일의 줄바꿈 형식(CRLF/LF)을 그대로 따름
+$nl   = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
+# 이미 policies를 넣었다면 다시 추가하지 않음
+if ($text -notmatch 'raiPolicyName:') {
+    # 에이전트 서비스의 name: 줄(4칸 들여쓰기) 바로 아래에 policies 블록 삽입
+    $block = '    policies:', '      - type: rai_policy', "        raiPolicyName: $policyId" -join $nl
+    $text  = $text -replace "(?m)^(    name: agent-framework-agent-basic-responses-byoaks)\r?$", "`$1$nl$block"
+    Set-Content $yaml $text -NoNewline
+}
+# 에이전트 서비스의 name: 줄부터 4줄을 출력해 삽입 결과 확인
+$lines = Get-Content $yaml
+$i = [array]::IndexOf($lines, '    name: agent-framework-agent-basic-responses-byoaks')
+$lines[$i..($i + 3)]
+```
+
+📋 **예상 출력**
+
+```text
     name: agent-framework-agent-basic-responses-byoaks
     policies:
       - type: rai_policy
@@ -358,6 +380,10 @@ az rest --method put --url "$raiBase/egress-enforced?api-version=2026-09-01" `
 🟢 **실행**
 
 ```powershell
+# 3)에서 넣은 정책 ID의 끝만 egress-enforced로 교체하고 결과 줄 확인
+$yaml = "$repo\work\sample\azure.yaml"
+(Get-Content $yaml -Raw) -replace 'raiPolicies/egress-audit', 'raiPolicies/egress-enforced' | Set-Content $yaml -NoNewline
+Select-String -Path $yaml -Pattern 'raiPolicyName' -Raw
 # egress-enforced를 참조하도록 바꾼 azure.yaml로 새 버전 배포 후 버전 번호 확인
 azd deploy agent-framework-agent-basic-responses-byoaks --no-prompt
 azd env get-value AGENT_AGENT_FRAMEWORK_AGENT_BASIC_RESPONSES_BYOAKS_VERSION
@@ -367,9 +393,10 @@ azd ai agent invoke --new-session "Reply with exactly: EGRESS-ENFORCED-OK"
 
 📋 **예상 출력**
 
-버전은 3이 되고, 호출은 **실패합니다**(오류는 줄을 나누고 일부 생략했습니다).
+`raiPolicyName`이 `egress-enforced`로 바뀌고, 버전은 3이 되며, 호출은 **실패합니다**(`azd deploy` 진행 메시지는 생략, 오류는 줄을 나누고 일부 생략했습니다).
 
 ```text
+        raiPolicyName: /subscriptions/<subscription-id>/resourceGroups/rg-foundry-byoaks-krc-<suffix>/providers/Microsoft.CognitiveServices/accounts/cog-byoaks-<suffix>/raiPolicies/egress-enforced
 3
 ERROR: agent failed (server_error): ("<class 'agent_framework_openai._chat_completion_client.OpenAIChatCompletionClient'> service failed to complete the prompt:
 Error code: 403 - {'title': 'BYO AKS Egress Proxy policy denied the request', 'status': 403,
