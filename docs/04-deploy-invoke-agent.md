@@ -193,6 +193,16 @@ client_id                            principal_id
 
 같은 정의로 다시 POST하면 버전 2, 3이 계속 만들어집니다. 이미지만 바꿔 새 버전을 만들 때도 같은 API를 씁니다.
 
+👁️ **설명**
+
+[Foundry 포털](https://ai.azure.com)에서도 에이전트가 만들어진 것을 확인할 수 있습니다. 프로젝트(`byoaks-krc`)의 **Agents** 메뉴에 에이전트가 `Hosted` 유형, 버전 1로 보입니다. 상태는 3)에서 `active`가 된 뒤 `Running`으로 표시됩니다.
+
+![Foundry 포털 Agents 목록. agent-framework-agent-basic-responses-byoaks가 Version 1, Status Running, Type Hosted로 표시된 화면](images/04-foundry-portal-agents.png)
+
+에이전트 이름을 누르면 **Playground**에서 2)의 정의(Kind `hosted`, Code asset의 ACR 이미지, Protocol `responses v2.0.0`)를 확인하고 바로 대화를 시험해 볼 수 있습니다.
+
+![Foundry 포털 에이전트 Playground. Agent info의 Kind hosted, Code asset의 crbyoaks<suffix>.azurecr.io 이미지, Protocol responses v2.0.0이 보이는 화면](images/04-foundry-portal-agent-playground.png)
+
 ### 3) 활성화와 instance identity 확인
 
 👁️ **설명**

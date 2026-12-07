@@ -101,7 +101,7 @@ Learn의 [Feature availability and limitations](https://learn.microsoft.com/en-u
 
 👁️ **설명**
 
-02\~05장에서 만든 Azure 리소스는 모두 실습 리소스 그룹 하나에 있습니다. 리소스 그룹을 지우면 AKS 클러스터와 AKS가 만든 노드 리소스 그룹(`MC_*`), 관리 ID, Storage, ACR, App Insights, 05장에서 직접 만든 private endpoint·사설 DNS 영역까지 함께 삭제됩니다. 리소스에 걸린 역할 할당도 같이 사라집니다.
+02\~05장에서 만든 Azure 리소스는 모두 실습 리소스 그룹 하나에 있습니다. 리소스 그룹을 지우면 AKS 클러스터와 AKS가 만든 노드 리소스 그룹(`MC_*`), 관리 ID, Storage, ACR, App Insights, 03장 2)에서 만든 Blob private endpoint·사설 DNS 영역까지 함께 삭제됩니다. 리소스에 걸린 역할 할당도 같이 사라집니다.
 
 Foundry 계정만은 삭제 뒤에도 **soft-delete 상태로 48시간** 남습니다. 같은 이름을 다시 쓰거나 남은 상태를 깨끗이 정리하려면 `az cognitiveservices account purge`로 바로 영구 삭제합니다.
 
@@ -139,7 +139,7 @@ log-byoaks-<suffix>                    Microsoft.OperationalInsights/workspaces
 stbyoaks<suffix>                       Microsoft.Storage/storageAccounts
 ```
 
-05장 V2에서 Blob private endpoint를 추가했다면 private endpoint, 네트워크 인터페이스, 사설 DNS 영역과 VNet 링크도 목록에 보이며 함께 삭제됩니다.
+위 목록은 Blob private endpoint를 03장 2)로 옮기기 전에 얻은 것입니다. 지금 순서대로 진행했다면 private endpoint, 네트워크 인터페이스, 사설 DNS 영역과 VNet 링크도 목록에 보이며 함께 삭제됩니다.
 
 ### 3) 남은 리소스 확인
 
@@ -212,8 +212,8 @@ False
 | --- | --- | --- | --- | --- |
 | 1 | `kubectl get nodes`가 `Forbidden ... User does not have access to the resource in Azure` | 02장 클러스터가 Azure RBAC(`--enable-azure-rbac`)를 사용하므로 클러스터 생성자라도 Kubernetes 권한이 없음 | `Azure Kubernetes Service RBAC Cluster Admin`(검증용) 또는 필요한 범위의 역할 할당. 반영까지 약 3.5분 대기 | [02장 6)](02-provision-aks.md#6-kubectl-권한과-kubeconfig-준비) |
 | 2 | (예방) 에이전트가 모델을 호출하지 못함 | 에이전트 instance identity에 모델 호출 권한이 자동으로 부여되지 않음 | 첫 호출 전에 Foundry 계정 범위로 `Cognitive Services OpenAI User` 할당. 이번에는 미리 할당하고 1분 기다려 오류 없이 첫 호출 성공 | [04장 4)](04-deploy-invoke-agent.md#4-모델-권한-부여) |
-| 3 | `foundry-controller` 로그에 `InitializeSnapshotStorage Outcome=Degraded`가 5분마다 반복, 자동 일시 중지가 동작하지 않음 | 조직 Azure Policy(Modify 효과)가 Storage `publicNetworkAccess`를 `Disabled`로 강제, private endpoint 없음 → 클러스터에서 Blob 호출 시 403 | AKS VNet에 Blob private endpoint와 `privatelink.blob.core.windows.net` DNS 영역 연결. 다음 재시도에서 `Succeeded` | [05장 V2](05-verify-byo-aks.md#첫-시도-스냅샷-storage-초기화-실패) |
-| 4 | 내 PC에서 `az storage blob list`로 스냅샷 Blob을 조회하면 네트워크 규칙으로 차단됨 | Storage 공용 접근이 `Disabled` (3번과 같은 정책). 의도된 동작 | 컨트롤러·node-agent 로그와 Blob `Transactions` 메트릭으로 확인(`Get-SessionSnapshot.ps1`) | [05장 V2](05-verify-byo-aks.md#확인-도구-get-sessionsnapshotps1) |
+| 3 | `foundry-controller` 로그에 `InitializeSnapshotStorage Outcome=Degraded`가 5분마다 반복, 자동 일시 중지가 동작하지 않음 | 조직 Azure Policy(Modify 효과)가 Storage `publicNetworkAccess`를 `Disabled`로 강제, private endpoint 없음 → 클러스터에서 Blob 호출 시 403 | AKS VNet에 Blob private endpoint와 `privatelink.blob.core.windows.net` DNS 영역 연결. 다음 재시도에서 `Succeeded` | [03장 2)](03-provision-foundry.md#2-hosting-identity-workload-identity-storage와-blob-private-endpoint-생성) |
+| 4 | 내 PC에서 `az storage blob list`로 스냅샷 Blob을 조회하면 네트워크 규칙으로 차단됨 | Storage 공용 접근이 `Disabled` (3번과 같은 정책). 의도된 동작 | 컨트롤러·node-agent 로그로 스냅샷 이벤트를 확인 | [05장 V2](05-verify-byo-aks.md#로그로-스냅샷-추적) |
 | 5 | sandbox 노드 축소 뒤 기존 세션 ID로 호출하면 계속 `HTTP 503` (`upstream connect error ... remote connection failure`) | 제거된 노드의 세션 Pod는 다른 노드로 재생성되지 않음. 컨트롤러 로그 `GetSandbox ... BackendUnavailable`, `Snapshot ... OwnerLost` | 새 세션(`--new-session`)으로 재시도. 축소 전 cordon/drain 또는 세션 유휴 후 축소 | [05장 V4](05-verify-byo-aks.md#21-축소와-주의사항) |
 | 6 | App Insights `requests`에서 실패한 호출도 `resultCode=0` | 503으로 실패한 호출도 성공 코드로 기록됨 | `resultCode`만 보지 말고 duration·클라이언트 오류를 함께 확인 | [05장 V3](05-verify-byo-aks.md#3-v3-app-insights-트레이스) |
 | 7 | PowerShell에서 `azd ai agent invoke ... \| Select-Object -First N`으로 출력을 줄이면 응답 일부가 보이지 않음 | 파이프라인이 앞부분만 받고 종료되면서 azd 출력이 끊김 | `azd ... *> file`로 파일에 저장한 뒤 확인 | [04장 트러블슈팅](04-deploy-invoke-agent.md#트러블슈팅) |

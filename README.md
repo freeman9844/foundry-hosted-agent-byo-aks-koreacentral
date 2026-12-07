@@ -51,7 +51,7 @@ flowchart LR
     aid -. "Cognitive Services OpenAI User" .- acct
 ```
 
-개발자 PC에서 az CLI로 Kata sandbox 풀이 있는 AKS를 만들고(02), 관리 ID·Storage·역할 할당을 하나씩 준비한 뒤 `az cognitiveservices account create --agent-hosting-*`로 Foundry 계정을 그 클러스터에 연결합니다(03). 그다음 `az acr build`와 Foundry 데이터 평면 API(`az rest`)로 에이전트를 배포해 호출하고(04), 세션 Pod가 내 클러스터의 Kata VM 안에서 실행되는 모습과 스냅샷, trace, 스케일링, egress 정책 통제를 확인합니다(05). Blob private endpoint는 Storage 공용 접근이 막힌 구독에서 05장 V2를 진행하며 직접 추가한 리소스입니다.
+개발자 PC에서 az CLI로 Kata sandbox 풀이 있는 AKS를 만들고(02), 관리 ID·Storage·역할 할당을 하나씩 준비한 뒤 `az cognitiveservices account create --agent-hosting-*`로 Foundry 계정을 그 클러스터에 연결합니다(03). 그다음 `az acr build`와 Foundry 데이터 평면 API(`az rest`)로 에이전트를 배포해 호출하고(04), 세션 Pod가 내 클러스터의 Kata VM 안에서 실행되는 모습과 스냅샷, trace, 스케일링, egress 정책 통제를 확인합니다(05). Blob private endpoint는 Storage 공용 접근이 막힌 구독에서도 스냅샷이 동작하도록 03장에서 Storage와 함께 만듭니다.
 
 ---
 
@@ -62,14 +62,14 @@ flowchart LR
 | Korea Central에서 BYO AKS 프로비저닝 | ✅ 성공 (Foundry 계정 생성 8분 32초) | [03장](docs/03-provision-foundry.md) |
 | 기본 배포·호출 (멀티턴) | ✅ 성공 (이미지 빌드 1분 11초 + 버전 생성 42초, cold 37.9초 / warm 4.3초) | [04장](docs/04-deploy-invoke-agent.md) |
 | V1. Kata VM 격리 배치 | ✅ 통과 — 세션 Pod가 `kata-vm-isolation`으로 sandbox 노드에서 실행, guest 커널이 host와 다름 | [05장 V1](docs/05-verify-byo-aks.md#1-v1-kata-vm-격리-배치) |
-| V2. 세션 스냅샷·복원 | ✅ 통과 (Blob private endpoint 추가 후) — 유휴 900초 뒤 자동 일시 중지, 재개 시 `/home/session` 복원 | [05장 V2](docs/05-verify-byo-aks.md#2-v2-세션-스냅샷과-복원) |
+| V2. 세션 스냅샷·복원 | ✅ 통과 (03장의 Blob private endpoint 필요) — 유휴 900초 뒤 자동 일시 중지, 재개 시 `/home/session` 복원 | [05장 V2](docs/05-verify-byo-aks.md#2-v2-세션-스냅샷과-복원) |
 | V3. App Insights 트레이스 | ✅ 통과 — `invoke_agent` request와 `chat gpt-oss-120b` dependency가 같은 trace에 연결 | [05장 V3](docs/05-verify-byo-aks.md#3-v3-app-insights-트레이스) |
 | V4. sandbox 노드 풀 스케일링 | ✅ 통과 (주의사항 있음) — 확장 시 레이블·DaemonSet 자동, 축소 시 해당 노드의 활성 세션은 HTTP 503 | [05장 V4](docs/05-verify-byo-aks.md#4-v4-sandbox-노드-풀-스케일링) |
 | V5. egress 통제 (Audit → Enforced) | ✅ 통과 — Audit은 허용 외 호출을 `AuditWouldDeny`로 기록, Enforced는 프록시가 HTTP 403으로 차단. 모델·텔레메트리 호스트도 직접 허용해야 함 | [05장 V5](docs/05-verify-byo-aks.md#5-v5-에이전트-egress-통제-audit--enforced) |
 
 가장 중요한 교훈 세 가지:
 
-1. **조직 정책으로 Storage 공용 접근이 막힌 구독이라면 Blob private endpoint를 직접 만들어야 세션 스냅샷이 동작합니다.** 그렇지 않으면 컨트롤러가 `InitializeSnapshotStorage Outcome=Degraded`를 5분마다 남기고, 자동 일시 중지가 건너뛰어집니다.
+1. **조직 정책으로 Storage 공용 접근이 막힌 구독이라면 Blob private endpoint를 직접 만들어야 세션 스냅샷이 동작합니다**([03장 2)](docs/03-provision-foundry.md#2-hosting-identity-workload-identity-storage와-blob-private-endpoint-생성)). 그렇지 않으면 컨트롤러가 `InitializeSnapshotStorage Outcome=Degraded`를 5분마다 남기고, 자동 일시 중지가 건너뛰어집니다.
 2. **sandbox 노드를 줄이면 그 노드에 있던 활성 세션은 사라집니다.** 축소 전에 drain하거나, 클라이언트가 503을 받으면 새 세션으로 재시도하도록 만드세요.
 3. **egress 정책을 Enforced로 바꾸면 에이전트의 모델 호출과 텔레메트리도 기본 Deny에 걸립니다.** 먼저 Audit으로 App Insights의 egress 결정 기록을 보고 필요한 호스트를 허용한 뒤 Enforced로 전환하세요.
 
@@ -157,7 +157,7 @@ Set-Location "$repo\work\sample"; azd env select "byoaks-$suffix"
 | ACR Premium | 일 단위 (약 $1.67/일) | 03장 7)에서 만든 레지스트리입니다. 샘플 azd 템플릿이 만드는 레지스트리와 같은 Premium SKU입니다 |
 | 모델 `gpt-oss-120b` GlobalStandard | 토큰 사용량 | 이 실습은 수십 번 호출하므로 소액입니다 |
 | Storage(ZRS), App Insights + Log Analytics | 용량, 트랜잭션, 수집량 | 스냅샷 1개가 약 27 KB이고, 로그 수집량도 적습니다 |
-| Blob private endpoint | 시간 + 처리량 | 05장 V2에서 추가한 경우에만 발생합니다 |
+| Blob private endpoint | 시간 + 처리량 | 03장 2)에서 Storage와 함께 만듭니다 |
 
 전체 실습(약 180분) 기준 예상 비용: **USD $2–4 수준**입니다. AKS 노드 2대(시간당 약 $0.70)가 대부분을 차지하고, V4의 추가 sandbox 노드, ACR, 모델 토큰, 로그 수집이 소액 더해집니다. 06장 정리를 미루면 노드 요금이 계속 쌓입니다.
 
@@ -193,8 +193,8 @@ Set-Location "$repo\work\sample"; azd env select "byoaks-$suffix"
 | --- | --- |
 | `scripts/Test-AksRequirements.ps1` | AKS 클러스터가 BYO AKS 요구사항(버전, SKU, 네트워크, OIDC·Workload Identity, Kata sandbox 풀, 노드 이미지)을 만족하는지 검사(02장) |
 | `scripts/Get-SandboxPlacement.ps1` | (선택) 05장 V1·V4에서 `kubectl`로 하나씩 확인하는 Pod별 노드·RuntimeClass·노드 레이블 판정을 한 번에 수행 |
-| `scripts/Get-SessionSnapshot.ps1` | 스냅샷 이벤트 로그, Blob 트랜잭션 메트릭, (가능하면) Blob 목록 조회(V2) |
-| `scripts/Get-AgentTelemetry.ps1` | App Insights의 requests·dependencies·traces 조회(V3) |
+| `scripts/Get-SessionSnapshot.ps1` | (선택) 스냅샷 이벤트 로그, Blob 트랜잭션 메트릭, (가능하면) Blob 목록을 한 번에 조회. 05장 V2는 `kubectl logs`로 직접 확인 |
+| `scripts/Get-AgentTelemetry.ps1` | (선택) App Insights의 requests·dependencies·traces 건수와 최근 항목을 한 번에 조회. 05장 V3는 `az monitor app-insights query`로 직접 확인 |
 | `scripts/lib/*.psm1` | 위 스크립트의 판정 로직(`AksRequirements`, `SandboxPlacement`, `SnapshotBlob`)과 문서 민감정보 검사(`Redaction`) |
 | `tests/DocStyle.Tests.ps1` | README와 각 모듈이 이 가이드의 형식(섹션 순서, 태그, 내비게이션, 링크·앵커)을 지키는지 검사 |
 

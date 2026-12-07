@@ -9,14 +9,14 @@
 
 이 모듈을 완료하면 다음을 할 수 있습니다.
 
-- Foundry 계정이 AKS와 연결되는 데 필요한 구성 요소(hosting identity, workload identity, Storage, 역할 4개)를 설명할 수 있습니다.
+- Foundry 계정이 AKS와 연결되는 데 필요한 구성 요소(hosting identity, workload identity, Storage, 역할 4개)와, 스냅샷에 필요한 Blob private endpoint를 설명할 수 있습니다.
 - `az cognitiveservices account create --agent-hosting-*` 옵션으로 Foundry 계정을 내 AKS에 연결할 수 있습니다.
 - 계정의 `agentHostingConfigurations`, 클러스터의 `Microsoft.Foundry.HostedAgents` 확장, federated credential, `foundry-system` 구성 요소로 연결 결과를 확인할 수 있습니다.
 - 모델 배포, 프로젝트, ACR, App Insights 연결과 데이터 평면 역할까지 04장에 필요한 준비를 마칠 수 있습니다.
 
 ## 예상 소요 시간
 
-30분 (Foundry 계정 생성 약 8분 30초 포함)
+35분 (Foundry 계정 생성 약 8분 30초, Blob private endpoint 생성 약 3분 포함)
 
 ## 시작 전 상태
 
@@ -55,6 +55,7 @@ flowchart LR
     host -- "Reader<br/>Kubernetes Extension Contributor" --> aks
     host -- "Federated Identity Credential Contributor" --> wl
     wl -- "Storage Blob Data Contributor" --> st
+    aks -. "Blob private endpoint<br/>(사설 IP)" .-> st
     aks -- "확장 설치" --> ext
     ext -. "federated credential(OIDC)" .-> wl
 ```
@@ -64,6 +65,7 @@ flowchart LR
 | `azd provision` ARM 배포 | 하는 일 | 이 모듈 |
 | --- | --- | --- |
 | `byo-prerequisites` | hosting/workload identity, Storage 생성 | 2) |
+| (템플릿에 없음) | Blob private endpoint, 사설 DNS 영역 | 2) |
 | `byo-cluster-*`(2건), `byo-federation-access`, `byo-storage-access` | 위 그림의 역할 4개 할당 | 3) |
 | `foundry-resources` | `agentHostingConfigurations`가 들어간 Foundry 계정, 모델, 프로젝트, ACR | 4), 5), 7) |
 | `foundry-monitoring` | Log Analytics, App Insights, 프로젝트 연결 | 7) |
@@ -72,7 +74,7 @@ flowchart LR
 ## 진행 순서
 
 1. 변수를 정합니다.
-2. hosting identity, workload identity, Storage를 만듭니다.
+2. hosting identity, workload identity, Storage와 Blob private endpoint를 만듭니다.
 3. identity에 역할 4개를 할당합니다.
 4. Foundry 계정을 AKS에 연결해 만듭니다.
 5. 모델 배포와 프로젝트를 만듭니다.
@@ -170,11 +172,11 @@ $aksId
 /subscriptions/<subscription-id>/resourcegroups/rg-foundry-byoaks-krc-<suffix>/providers/Microsoft.ContainerService/managedClusters/aks-foundry-byoaks-krc
 ```
 
-### 2) hosting identity, workload identity, Storage 생성
+### 2) hosting identity, workload identity, Storage와 Blob private endpoint 생성
 
 👁️ **설명**
 
-Foundry 계정이 AKS와 연결되려면 user-assigned managed identity 2개와 Storage 계정 1개가 필요합니다. Storage는 세션 sandbox의 상태 스냅샷을 저장하며, 공유 키와 공개 blob 접근을 끈 Entra ID 전용 계정으로 만듭니다.
+Foundry 계정이 AKS와 연결되려면 user-assigned managed identity 2개와 Storage 계정 1개가 필요합니다. Storage는 세션 sandbox의 상태 스냅샷을 저장하며, 공유 키와 공개 blob 접근을 끈 Entra ID 전용 계정으로 만듭니다. 클러스터가 사설 네트워크로 Storage에 접근하도록 Blob private endpoint도 이 단계에서 함께 만듭니다.
 
 🟢 **실행**
 
@@ -235,7 +237,60 @@ PublicNetwork : Disabled
 
 ⚠️ **주의**
 
-명령에 지정하지 않았는데도 **`PublicNetwork`가 `Disabled`**입니다. 검증 구독의 조직 정책(Azure Policy)이 Storage 공용 네트워크 접근을 강제로 껐기 때문이며, `azd provision`으로 만들었을 때도 같았습니다. 구독에 따라 `Enabled`로 나올 수 있습니다. `Disabled`이면 클러스터가 Storage에 닿지 못해 세션 스냅샷이 동작하지 않습니다. 해결 방법은 [05장 V2](05-verify-byo-aks.md#2-v2-세션-스냅샷과-복원)에서 다룹니다.
+명령에 지정하지 않았는데도 **`PublicNetwork`가 `Disabled`**입니다. 검증 구독에 할당된 관리 그룹 정책 `StorageAccount_PublicNetwork_Modify`(Modify 효과)가 Storage 공용 네트워크 접근을 강제로 껐기 때문이며, `azd provision`으로 만들었을 때도 같았습니다. 이 상태로 두면 클러스터에서 Blob 호출이 HTTP 403으로 막혀 세션 스냅샷이 동작하지 않습니다. 그래서 아래에서 Blob private endpoint를 함께 만듭니다.
+
+#### Blob private endpoint 만들기
+
+👁️ **설명**
+
+AKS가 만든 VNet(`MC_*` 리소스 그룹)의 `aks-subnet`에 Blob private endpoint를 만들고, `privatelink.blob.core.windows.net` 사설 DNS 영역을 VNet에 연결합니다. 클러스터는 사설 IP로 Blob에 접근하고, 공용 접근은 그대로 `Disabled`이므로 조직 정책과도 충돌하지 않습니다. BYO AKS의 공동 운영 모델에서 VNet, DNS, private endpoint는 고객 책임입니다.
+
+🟢 **실행**
+
+```powershell
+# AKS 노드 리소스 그룹(MC_*)을 찾아 그 안의 AKS VNet ID 조회
+$mc     = az aks show -g $rg -n $aks --query nodeResourceGroup -o tsv
+$vnetId = az network vnet list -g $mc --query [0].id -o tsv
+# Blob용 사설 DNS 영역 생성 후 AKS VNet에 연결(-e false: 자동 등록 끔)
+az network private-dns zone create -g $rg -n privatelink.blob.core.windows.net -o none
+az network private-dns link vnet create -g $rg -z privatelink.blob.core.windows.net -n link-aks-vnet -v $vnetId -e false -o none
+# aks-subnet에 Storage의 blob 하위 리소스를 가리키는 private endpoint 생성
+az network private-endpoint create -g $rg -n "pe-$st-blob" -l $loc `
+  --subnet "$vnetId/subnets/aks-subnet" --private-connection-resource-id $stId --group-id blob --connection-name pec-blob -o none
+# DNS zone group으로 private endpoint의 사설 IP A 레코드를 DNS 영역에 자동 등록
+az network private-endpoint dns-zone-group create -g $rg --endpoint-name "pe-$st-blob" -n default `
+  --private-dns-zone privatelink.blob.core.windows.net --zone-name blob -o none
+```
+
+🟢 **실행**
+
+클러스터 안에서 Blob 엔드포인트가 사설 IP로 해석되는지 확인합니다.
+
+```powershell
+# system 풀(nodepool1)에 일회용 Pod를 띄워 Blob 호스트의 DNS 해석 결과와 HTTP 응답 코드 확인
+# --rm으로 실행이 끝나면 Pod는 자동 삭제
+kubectl run netcheck --rm -i --restart=Never --image=mcr.microsoft.com/azurelinux/base/core:3.0 `
+  --overrides='{"spec":{"nodeSelector":{"kubernetes.azure.com/agentpool":"nodepool1"}}}' --command -- `
+  sh -c "getent hosts $st.blob.core.windows.net; curl -s -o /dev/null -w 'HTTP %{http_code}\n' 'https://$st.blob.core.windows.net/?comp=list'"
+```
+
+📋 **예상 출력**
+
+2026-12-05 검증 때 같은 명령으로 확인한 결과입니다. private endpoint 생성에 약 3분이 걸렸습니다.
+
+```text
+10.224.0.6      stbyoaks<suffix>.privatelink.blob.core.windows.net stbyoaks<suffix>.blob.core.windows.net
+HTTP 409
+```
+
+- `privatelink` 이름의 사설 IP(`10.224.x.x`)로 해석되면 정상입니다. private endpoint가 없을 때는 공용 IP로 해석되고 `HTTP 403`(네트워크 차단)이 반환되었습니다.
+- `HTTP 409`는 인증 없이 호출해서 나온 응답으로, 네트워크로는 Blob에 도달했다는 뜻입니다.
+
+⚠️ **주의**
+
+- `PublicNetwork`가 `Enabled`인 구독이라도 private endpoint를 만들어 두면 같은 경로로 동작합니다.
+- private endpoint는 시간당 요금이 붙습니다. private endpoint, 네트워크 인터페이스, 사설 DNS 영역은 `$rg`에 있어 리소스 그룹을 지울 때 함께 삭제됩니다.
+- private endpoint가 없으면 05장 V2에서 `foundry-controller` 로그에 `InitializeSnapshotStorage Outcome=Degraded`가 5분마다 반복되고, 자동 일시 중지가 건너뛰어집니다.
 
 ### 3) identity 역할 할당
 
@@ -336,6 +391,12 @@ WARNING: Argument '--agent-hosting-storage' is in preview and under development.
 
 - `--agent-hosting-*` 옵션은 Azure CLI 2.94.0에서 확인했습니다. `unrecognized arguments`가 나오면 [01장 1)](01-prerequisites.md#1-도구와-확장-업데이트)대로 Azure CLI를 업데이트합니다.
 - 다른 창에서 `kubectl get ns -w`를 실행해 두면 명령이 도는 동안 `foundry-system` namespace가 생기는 것을 볼 수 있습니다.
+
+👁️ **설명**
+
+Azure Portal에서도 연결 관계를 확인할 수 있습니다. Foundry 계정의 **Resource visualizer**를 열면 계정이 hosting identity, workload identity, AKS 클러스터, Storage 계정과 연결된 것이 보입니다.
+
+![Azure Portal Resource visualizer. Foundry 계정 cog-byoaks-<suffix>에서 hosting identity, workload identity, AKS 클러스터, Storage 계정으로 화살표가 이어진 화면](images/03-portal-account-visualizer.png)
 
 ### 5) 모델 배포와 프로젝트 생성
 
@@ -483,12 +544,6 @@ foundry-project-2b034aa4eae0651d06303585-6b14d7f51672-64ffkpsfj   1/1     Runnin
 - `foundry-system`에 Deployment 6개와 DaemonSet 4개가 생겼고 모두 Ready입니다. DaemonSet은 `agents.ai.azure.com/sandbox-node=true`와 `kubernetes.azure.com/kata-vm-isolation=true` 레이블이 **모두** 있는 sandbox 노드에만 배치됩니다.
 - 프로젝트 namespace에는 프로젝트 텔레메트리 수집기 Pod 1개가 먼저 떠 있습니다. `agents.ai.azure.com` 그룹의 CRD `sandboxtemplates.agents.ai.azure.com`도 추가됐습니다.
 
-👁️ **설명**
-
-Azure Portal에서도 연결 관계를 확인할 수 있습니다. Foundry 계정의 **Resource visualizer**를 열면 계정에서 hosting identity, workload identity, AKS 클러스터, Storage 계정, 프로젝트로 이어지는 관계가 그림으로 나옵니다. 아래 화면은 `azd provision`으로 만든 이전 검증 환경이라 리소스 이름이 이 모듈의 이름 규칙과 다르지만, 연결된 구성 요소는 같습니다.
-
-![Azure Portal Resource visualizer. Foundry 계정에서 hosting identity, workload identity, AKS 클러스터, Storage 계정, Foundry 프로젝트로 화살표가 이어진 화면](images/03-portal-resource-visualizer.png)
-
 ### 7) ACR과 모니터링 준비
 
 👁️ **설명**
@@ -563,6 +618,12 @@ appi-byoaks-<suffix>-conn      rg-foundry-byoaks-krc-<suffix>
 
 `azd provision`은 ACR을 프로젝트 연결로도 등록하고 프로젝트 identity에도 `AcrPull`을 주지만, 이 수동 절차에서는 kubelet identity의 `AcrPull`만으로 04장의 배포와 호출이 성공했습니다.
 
+👁️ **설명**
+
+Azure Portal의 리소스 그룹 **Overview**에서도 지금까지 만든 리소스를 한눈에 확인할 수 있습니다. 아래 화면은 Blob private endpoint를 만들기 전에 캡처해서 private endpoint, 네트워크 인터페이스, 사설 DNS 영역은 보이지 않습니다.
+
+![Azure Portal 리소스 그룹 rg-foundry-byoaks-krc-<suffix> Overview. AKS, Application Insights, Foundry 계정과 프로젝트, Container registry, Managed Identity 2개, Log Analytics 작업 영역, Storage 계정이 Korea Central에 있는 화면](images/03-portal-resource-group.png)
+
 ### 8) 본인에게 Foundry 데이터 평면 역할 부여
 
 👁️ **설명**
@@ -627,6 +688,7 @@ foundry-sandbox-egress-partial               agents.ai.azure.com/traffic-inspect
 ## 완료 체크포인트
 
 - `az identity list`에 hosting/workload identity 2개가 있고, 3)의 역할 4개가 할당되어 있다.
+- 클러스터 안에서 Storage Blob 호스트가 사설 IP로 해석된다(2)의 `netcheck`).
 - Foundry 계정의 `agentHostingConfigurations`에 `hostingType: ManagedCluster`와 내 클러스터 ID가 있다.
 - `Microsoft.Foundry.HostedAgents` 확장이 `Succeeded`이고, workload identity에 federated credential 3개가 있다.
 - `foundry-system`의 Deployment 6개와 DaemonSet 4개가 Ready다.
@@ -638,6 +700,7 @@ foundry-sandbox-egress-partial               agents.ai.azure.com/traffic-inspect
 | 증상 | 확인 명령 | 조치 |
 | --- | --- | --- |
 | `--agent-hosting-cluster`가 `unrecognized arguments` | `az version` | Azure CLI를 2.94.0 이상으로 업데이트합니다 |
+| `netcheck`가 공용 IP로 해석되고 `HTTP 403` | `az network private-endpoint show -g $rg -n "pe-$st-blob" --query provisioningState` | 사설 DNS 영역의 VNet 링크와 DNS zone group이 만들어졌는지 확인합니다 |
 | 4)가 AKS 사전 검사 오류로 멈춘다 | `& "$repo\scripts\Test-AksRequirements.ps1" -ResourceGroup $rg -Name $aks` | 실패한 항목을 02장 기준으로 고친 뒤 다시 실행합니다 |
 | 역할 할당이 `AuthorizationFailed`로 실패한다 | `az role assignment list --assignee <내 UPN> --include-inherited -o table` | Owner 또는 User Access Administrator가 필요합니다. 권한이 없으면 관리자에게 2), 3)을 요청하고 4)에서 그 리소스 ID를 지정합니다 |
 | 4)가 끝났는데 `foundry-system`이 없다 | `az k8s-extension list --cluster-type managedClusters -g $rg -c $aks -o table` | 확장이 `Creating`이면 기다리고, `Failed`면 3)의 hosting identity 역할을 확인합니다 |
