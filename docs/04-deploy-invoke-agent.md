@@ -1,6 +1,6 @@
 # 04. 에이전트 배포와 호출 — 빌드, 버전 생성, 권한, 멀티턴 대화, 로그
 
-> 샘플의 `azd deploy`가 한 번에 처리하는 일을 단계별로 나눠 진행합니다. `az acr build`로 이미지를 원격 빌드하고, Foundry 데이터 평면 API를 `az rest`로 호출해 에이전트 버전을 만들고, 모델 권한을 준 뒤 멀티턴 호출, 세션 Pod, 세션 로그를 확인합니다. 마지막으로 05장에서 쓸 `azd` 환경을 만듭니다.
+> 샘플의 `azd deploy`가 한 번에 처리하는 일을 단계별로 나눠 진행합니다. `az acr build`로 이미지를 원격 빌드하고, Foundry 데이터 평면 API를 `az rest`로 호출해 에이전트 버전을 만들고, 모델 권한을 준 뒤 멀티턴 호출, 세션 Pod, 세션 로그를 확인합니다. 마지막으로 06장에서 쓸 `azd` 환경을 만듭니다.
 >
 > 공식 문서: [Quickstart: Deploy a hosted agent to AKS](https://learn.microsoft.com/en-us/azure/foundry/agents/quickstarts/quickstart-hosted-agent-own-aks)
 
@@ -46,7 +46,7 @@
 5. 멀티턴 호출로 대화 기억을 확인합니다.
 6. 클러스터에서 세션 Pod를 확인합니다.
 7. 세션 로그 스트림을 확인합니다.
-8. 05장에서 쓸 `azd` 환경을 만듭니다.
+8. 06장에서 쓸 `azd` 환경을 만듭니다.
 
 ## 0. 새 셸에서 상태 복구 (선택)
 
@@ -356,7 +356,7 @@ foundry-project-2b034aa4eae0651d06303585-6b14d7f51672-64ffkpsfj   1/1     Runnin
 sbx-9bbfb1927b474949ab6b1f88e2-b8cabcce5b2ee86810defa3f37fhfsdq   3/3     Running   0          25s   10.244.1.132   aks-sandbox-<id>-vmss000000
 ```
 
-`sbx-*` Pod가 sandbox 노드에서 컨테이너 3개로 실행 중입니다. 이 Pod가 Kata VM 격리(RuntimeClass `kata-vm-isolation`)로 실행된다는 검증 결과는 [06장 1)](06-troubleshooting-cleanup.md#추가-검증-결과-2026-12-05)에 정리했습니다.
+`sbx-*` Pod가 sandbox 노드에서 컨테이너 3개로 실행 중입니다. 이 Pod가 Kata VM 격리(RuntimeClass `kata-vm-isolation`)로 실행된다는 검증 결과는 [07장 1)](07-troubleshooting-cleanup.md#추가-검증-결과-2026-12-05)에 정리했습니다.
 
 ### 7) 세션 로그 스트림
 
@@ -403,11 +403,11 @@ curl: (28) Operation timed out after 20009 milliseconds with 28317 bytes receive
 
 로그 시간 앞부분은 로컬 시간대(KST), 메시지 안의 시간은 UTC입니다. 전체 로그에는 `This is an experimental class` 경고와 `ModuleNotFoundError: No module named 'agents'` traceback도 보이는데, 샘플이 쓰지 않는 선택적 계측 모듈이라 호출 결과에는 영향이 없습니다.
 
-### 8) 05장용 azd 환경 구성
+### 8) 06장용 azd 환경 구성
 
 👁️ **설명**
 
-05장은 `azd deploy`(egress 정책을 붙인 새 버전 배포)와 `azd ai agent invoke --new-session`(새 세션 생성)을 씁니다. `azd`는 `azd provision`이 만든 환경 값을 읽어 동작하므로, 03\~04장에서 직접 만든 리소스 정보를 `azd` 환경에 넣어 줍니다. 이렇게 하면 `azd provision` 없이도 샘플의 `azd` 명령을 그대로 쓸 수 있습니다.
+06장은 `azd deploy`(egress 정책을 붙인 새 버전 배포)와 `azd ai agent invoke --new-session`(새 세션 생성)을 씁니다. `azd`는 `azd provision`이 만든 환경 값을 읽어 동작하므로, 03\~04장에서 직접 만든 리소스 정보를 `azd` 환경에 넣어 줍니다. 이렇게 하면 `azd provision` 없이도 샘플의 `azd` 명령을 그대로 쓸 수 있습니다.
 
 | 환경 변수 | 값 |
 | --- | --- |
@@ -459,7 +459,7 @@ New environment 'byoaks-<suffix>' was set as default
 `azd`로 새 세션을 열어 호출되는지 확인합니다.
 
 ```powershell
-# 새 세션으로 호출(05장에서 정책을 바꿀 때마다 같은 방식으로 새 세션을 만듦)
+# 새 세션으로 호출(06장에서 정책을 바꿀 때마다 같은 방식으로 새 세션을 만듦)
 azd ai agent invoke --new-session "Reply with exactly: AZD-INVOKE-OK"
 ```
 
@@ -519,4 +519,4 @@ Platform latency (cold): response headers 9822 ms
 | `azd ai agent ...`가 `agent name could not be resolved` 등으로 실패한다 | `azd env get-values` | 8)의 환경 변수, 특히 `AGENT_..._NAME`, `_RESPONSES_ENDPOINT`, `_PROTOCOL_ENDPOINTS_VERSION`을 확인합니다 |
 | 출력 일부가 보이지 않는다 | `azd ai agent invoke ... *> invoke.log` | `\| Select-Object -First N`으로 자르면 azd 출력이 끊깁니다. 파일로 저장한 뒤 확인합니다 |
 
-이전 모듈: [03. Foundry 프로비저닝](./03-provision-foundry.md) · 다음 모듈: [05. 에이전트 egress 통제](./05-egress-control.md)
+이전 모듈: [03. Foundry 프로비저닝](./03-provision-foundry.md) · 다음 모듈: [05. Microsoft Agent Framework로 나만의 에이전트 만들기](./05-build-agent-framework-agent.md)

@@ -505,7 +505,7 @@ system:serviceaccount:foundry-system:foundry-telemetry-controller
 kubectl get ns
 # foundry-system의 Deployment와 DaemonSet이 모두 Ready인지 확인
 kubectl get deploy,ds -n foundry-system
-# 프로젝트 레이블로 프로젝트 namespace 이름을 찾아 저장(04, 05장에서 사용)
+# 프로젝트 레이블로 프로젝트 namespace 이름을 찾아 저장(04\~06장에서 사용)
 $projNs = kubectl get ns -l foundry.ai/hosted-agent-project=true -o jsonpath='{.items[0].metadata.name}'
 kubectl get pods -n $projNs
 ```
@@ -551,7 +551,7 @@ foundry-project-2b034aa4eae0651d06303585-6b14d7f51672-64ffkpsfj   1/1     Runnin
 04장에서 에이전트 이미지를 빌드해 올릴 ACR과, 에이전트 trace를 받을 App Insights를 만듭니다.
 
 - **ACR**: sandbox Pod는 AKS 노드(kubelet identity)가 이미지를 받아 실행하므로, kubelet identity에 `AcrPull`을 줍니다.
-- **App Insights**: Log Analytics 기반으로 만들고, 프로젝트에 `AppInsights` 연결을 추가합니다. 에이전트의 trace와 로그가 이 연결을 통해 App Insights로 전송됩니다(05장에서 egress 결정 기록을 조회할 때도 사용).
+- **App Insights**: Log Analytics 기반으로 만들고, 프로젝트에 `AppInsights` 연결을 추가합니다. 에이전트의 trace와 로그가 이 연결을 통해 App Insights로 전송됩니다(06장에서 egress 결정 기록을 조회할 때도 사용).
 
 🟢 **실행**
 

@@ -1,4 +1,4 @@
-# 06. 회고, 트러블슈팅, 정리
+# 07. 회고, 트러블슈팅, 정리
 
 > 실습에서 확인한 결과와 BYO AKS preview의 제약을 되짚고, 실제로 겪은 문제와 해결 방법을 한곳에 모은 뒤, 만든 Azure 리소스를 모두 삭제하고 남은 것이 없는지 확인합니다.
 >
@@ -20,7 +20,7 @@
 
 ## 시작 전 상태
 
-- [05. 에이전트 egress 통제](05-egress-control.md)을 마쳤거나, 더 이상 진행하지 않기로 했다.
+- [06. 에이전트 egress 통제](06-egress-control.md)을 마쳤거나, 더 이상 진행하지 않기로 했다.
 - 실습 리소스 그룹(`rg-foundry-byoaks-krc-<suffix>`)에 이 실습과 무관한 리소스가 없다.
 
 
@@ -66,7 +66,7 @@ $rg
 
 📋 **예상 출력**
 
-- `rg-foundry-byoaks-krc-<suffix>`가 출력됩니다. 02\~05장에서 쓴 이름과 같은지 확인합니다.
+- `rg-foundry-byoaks-krc-<suffix>`가 출력됩니다. 02\~06장에서 쓴 이름과 같은지 확인합니다.
 
 </details>
 ### 1) 결과와 BYO AKS preview 제약 되짚기
@@ -112,7 +112,7 @@ Learn의 [Feature availability and limitations](https://learn.microsoft.com/en-u
 
 👁️ **설명**
 
-02\~05장에서 만든 Azure 리소스는 모두 실습 리소스 그룹 하나에 있습니다. 리소스 그룹을 지우면 AKS 클러스터와 AKS가 만든 노드 리소스 그룹(`MC_*`), 관리 ID, Storage, ACR, App Insights, 03장 2)에서 만든 Blob private endpoint·사설 DNS 영역까지 함께 삭제됩니다. 리소스에 걸린 역할 할당도 같이 사라집니다.
+02\~06장에서 만든 Azure 리소스는 모두 실습 리소스 그룹 하나에 있습니다. 리소스 그룹을 지우면 AKS 클러스터와 AKS가 만든 노드 리소스 그룹(`MC_*`), 관리 ID, Storage, ACR, App Insights, 03장 2)에서 만든 Blob private endpoint·사설 DNS 영역까지 함께 삭제됩니다. 리소스에 걸린 역할 할당도 같이 사라집니다.
 
 Foundry 계정만은 삭제 뒤에도 **soft-delete 상태로 48시간** 남습니다. 같은 이름을 다시 쓰거나 남은 상태를 깨끗이 정리하려면 `az cognitiveservices account purge`로 바로 영구 삭제합니다.
 
@@ -231,6 +231,7 @@ False
 | 8 | Windows `az.cmd`에서 `--query`의 JMESPath 인용이 깨짐 | `cmd.exe`를 거치며 따옴표·특수문자가 해석됨 | `-o json \| ConvertFrom-Json`으로 받아 PowerShell에서 필터링 | [01장 3)](01-prerequisites.md#3-권한-quota-리전-가용성-확인) |
 | 9 | (이전 azd 흐름) `azd down`이 `409 RequestConflict ... provisioning state is not terminal`로 실패 | 프로젝트·계정 삭제가 비동기로 진행 중 | 기다린 뒤 다시 실행. 이 가이드는 이제 `az group delete` 후 purge하므로 이 단계가 없습니다 | [2)](#2-리소스-그룹-삭제와-foundry-계정-purge) |
 | 10 | 정리한 뒤 **같은 이름**의 Foundry 계정으로 다시 배포하면 `409 ... workspace identity changed`, 호출은 `404 ... Subdomain does not map to a resource` | purge한 이전 계정과 같은 이름·서브도메인이 되어 이전 에이전트와 라우팅 정보가 남아 있음(이전 azd 흐름에서 같은 환경 이름을 재사용해 겪음) | 다시 실습할 때는 02장 2)를 다시 실행해 **새 접미사**(새 이름)로 시작합니다 | [02장 2)](02-provision-aks.md#2-변수-설정과-버전vm-크기-확인) |
-| 11 | egress 정책을 Enforced로 바꾼 뒤 에이전트 호출이 `egress_policy_denied`(HTTP 403) | 같은 계정의 모델 엔드포인트(`/openai/v1/chat/completions`)와 텔레메트리 호스트도 기본 Deny 대상 | Audit의 App Insights egress 결정 기록으로 필요한 호스트를 찾아 허용 규칙 추가 후 새 세션으로 호출 | [05장 4)](05-egress-control.md#4-특정-url만-허용할-때-반드시-열어야-할-url) |
+| 11 | egress 정책을 Enforced로 바꾼 뒤 에이전트 호출이 `egress_policy_denied`(HTTP 403) | 같은 계정의 모델 엔드포인트(`/openai/v1/chat/completions`)와 텔레메트리 호스트도 기본 Deny 대상 | Audit의 App Insights egress 결정 기록으로 필요한 호스트를 찾아 허용 규칙 추가 후 새 세션으로 호출 | [06장 4)](06-egress-control.md#4-특정-url만-허용할-때-반드시-열어야-할-url) |
+| 12 | Windows에서 `az rest`로 에이전트를 호출하면 `Unable to encode the output with cp949 encoding` 경고와 함께 응답의 한글이 사라짐 | `az`가 출력을 콘솔 코드 페이지(cp949)로 인코딩하는데, 모델 응답에 cp949에 없는 문자(non-breaking hyphen 등)가 섞임 | 토큰만 `az account get-access-token`으로 받고 호출은 `Invoke-RestMethod`로 실행 | [05장 5)](05-build-agent-framework-agent.md#5-호출과-도구-호출-확인) |
 
-이전 모듈: [05. 에이전트 egress 통제](./05-egress-control.md) · 다음 모듈: [00. 개요](../README.md)
+이전 모듈: [06. 에이전트 egress 통제](./06-egress-control.md) · 다음 모듈: [00. 개요](../README.md)

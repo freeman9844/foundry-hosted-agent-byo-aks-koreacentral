@@ -55,7 +55,7 @@ BYO AKS는 preview 기능이라 `azd`와 확장 버전 차이가 그대로 동�
 | Azure CLI (`az`) | 2.94.0 | 03장의 `az cognitiveservices account create --agent-hosting-*` 옵션이 이 버전에 들어 있음. `aks-preview` 22.0.0b17, `application-insights` 1.2.3 확장 |
 | Azure Developer CLI (`azd`) | 1.40.1 | `microsoft.foundry` 확장 번들 1.3.0 |
 | azd 확장 `azure.ai.agents` | 1.3.0 | `azd ai agent ...` 명령 |
-| azd 확장 `azure.ai.projects` | 1.1.2 | 04장 8)의 azd 환경과 05장의 `azd deploy`·`azd ai agent`에서 사용 |
+| azd 확장 `azure.ai.projects` | 1.1.2 | 04장 8)의 azd 환경과 06장의 `azd deploy`·`azd ai agent`에서 사용 |
 | `kubectl` | v1.37.2 | |
 | `kubelogin` | v0.2.22 | Entra ID 기반 AKS kubeconfig 변환 |
 

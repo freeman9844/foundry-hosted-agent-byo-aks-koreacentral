@@ -1,10 +1,10 @@
 # Foundry Hosted Agent on your own AKS — Korea Central 실습 가이드
 
-> Microsoft Foundry의 **Hosted agent on your own AKS cluster (preview)**(BYO AKS)를 Foundry와 AKS 모두 **Korea Central**에 배포하고, 기본 배포·호출과 에이전트 egress 통제를 약 2시간 20분 동안 직접 따라 하는 hands-on 가이드입니다. 같은 환경에서 추가로 확인한 Kata 격리, 세션 스냅샷, App Insights trace, 노드 스케일링 결과는 06장에 정리했습니다. 모든 📋 예상 출력은 2026-12-05(V5는 2026-12-06)에 실제로 실행한 결과(가림 처리)입니다. **실습 전용 Azure 구독의 Owner 권한**을 전제로 하며, 운영 구독이나 공유 클러스터에서는 재현하지 마세요.
+> Microsoft Foundry의 **Hosted agent on your own AKS cluster (preview)**(BYO AKS)를 Foundry와 AKS 모두 **Korea Central**에 배포하고, 기본 배포·호출, Microsoft Agent Framework로 직접 만든 에이전트 배포, 에이전트 egress 통제를 약 2시간 35분 동안 직접 따라 하는 hands-on 가이드입니다. 같은 환경에서 추가로 확인한 Kata 격리, 세션 스냅샷, App Insights trace, 노드 스케일링 결과는 07장에 정리했습니다. 모든 📋 예상 출력은 2026-12-05(V5는 2026-12-06)에 실제로 실행한 결과(가림 처리)입니다. **실습 전용 Azure 구독의 Owner 권한**을 전제로 하며, 운영 구독이나 공유 클러스터에서는 재현하지 마세요.
 
 > [!IMPORTANT]
 > - BYO AKS는 **preview** 기능입니다. 동작과 명령은 바뀔 수 있습니다. 이 가이드는 2026-12-05 기준입니다.
-> - 실습 중에는 AKS 노드 2대(system 1, sandbox 1)와 Foundry 모델 배포 등에 **비용이 발생**합니다. 끝나면 [06장의 정리](docs/06-troubleshooting-cleanup.md#2-리소스-그룹-삭제와-foundry-계정-purge)를 꼭 실행하세요.
+> - 실습 중에는 AKS 노드 2대(system 1, sandbox 1)와 Foundry 모델 배포 등에 **비용이 발생**합니다. 끝나면 [07장의 정리](docs/07-troubleshooting-cleanup.md#2-리소스-그룹-삭제와-foundry-계정-purge)를 꼭 실행하세요.
 > - 에이전트 코드는 내 AKS에서 실행되지만, 에이전트 관리·호출 라우팅·대화 기록은 Foundry Agent Service(Korea Central 리소스)를 거칩니다. 모델은 `GlobalStandard` 배포를 사용했으므로 추론 처리 위치는 Korea Central로 한정되지 않습니다.
 
 ---
@@ -39,7 +39,7 @@ flowchart LR
         aid["agent instance identity<br/>(모델 호출)"]
     end
 
-    user -- "az CLI 생성 · az rest 배포/호출<br/>(05장은 azd)" --> acct
+    user -- "az CLI 생성 · az rest 배포/호출<br/>(06장은 azd)" --> acct
     acct -- "확장 설치 · 호출 라우팅" --> fs
     fs --> sbx
     sbx -- "chat/completions" --> model
@@ -51,7 +51,7 @@ flowchart LR
     aid -. "Cognitive Services OpenAI User" .- acct
 ```
 
-개발자 PC에서 az CLI로 Kata sandbox 풀이 있는 AKS를 만들고(02), 관리 ID·Storage·역할 할당을 하나씩 준비한 뒤 `az cognitiveservices account create --agent-hosting-*`로 Foundry 계정을 그 클러스터에 연결합니다(03). 그다음 `az acr build`와 Foundry 데이터 평면 API(`az rest`)로 에이전트를 배포해 호출하고(04), egress 정책을 Audit 모드로 걸어 에이전트의 외부 호출을 기록합니다(05). Blob private endpoint는 Storage 공용 접근이 막힌 구독에서도 스냅샷이 동작하도록 03장에서 Storage와 함께 만듭니다.
+개발자 PC에서 az CLI로 Kata sandbox 풀이 있는 AKS를 만들고(02), 관리 ID·Storage·역할 할당을 하나씩 준비한 뒤 `az cognitiveservices account create --agent-hosting-*`로 Foundry 계정을 그 클러스터에 연결합니다(03). 그다음 `az acr build`와 Foundry 데이터 평면 API(`az rest`)로 에이전트를 배포해 호출하고(04), Microsoft Agent Framework로 함수 도구 하나를 가진 에이전트를 직접 만들어 같은 방법으로 배포한 뒤(05), egress 정책을 Audit 모드로 걸어 에이전트의 외부 호출을 기록합니다(06). Blob private endpoint는 Storage 공용 접근이 막힌 구독에서도 스냅샷이 동작하도록 03장에서 Storage와 함께 만듭니다.
 
 ---
 
@@ -61,11 +61,12 @@ flowchart LR
 | --- | --- | --- |
 | Korea Central에서 BYO AKS 프로비저닝 | ✅ 성공 (Foundry 계정 생성 8분 32초) | [03장](docs/03-provision-foundry.md) |
 | 기본 배포·호출 (멀티턴) | ✅ 성공 (이미지 빌드 1분 11초 + 버전 생성 42초, cold 37.9초 / warm 4.3초) | [04장](docs/04-deploy-invoke-agent.md) |
-| V1. Kata VM 격리 배치 | ✅ 통과 — 세션 Pod가 `kata-vm-isolation`으로 sandbox 노드에서 실행, guest 커널이 host와 다름 | [06장 1)](docs/06-troubleshooting-cleanup.md#추가-검증-결과-2026-12-05) |
-| V2. 세션 스냅샷·복원 | ✅ 통과 (03장의 Blob private endpoint 필요) — 유휴 900초 뒤 자동 일시 중지, 재개 시 `/home/session` 복원 | [06장 1)](docs/06-troubleshooting-cleanup.md#추가-검증-결과-2026-12-05) |
-| V3. App Insights 트레이스 | ✅ 통과 — `invoke_agent` request와 `chat gpt-oss-120b` dependency가 같은 trace에 연결 | [06장 1)](docs/06-troubleshooting-cleanup.md#추가-검증-결과-2026-12-05) |
-| V4. sandbox 노드 풀 스케일링 | ✅ 통과 (주의사항 있음) — 확장 시 레이블·DaemonSet 자동, 축소 시 해당 노드의 활성 세션은 HTTP 503 | [06장 1)](docs/06-troubleshooting-cleanup.md#추가-검증-결과-2026-12-05) |
-| egress 통제 (Audit → Enforced) | ✅ 통과 — Audit은 허용 외 호출을 `AuditWouldDeny`로 기록, Enforced는 프록시가 HTTP 403으로 차단. 모델·텔레메트리 호스트도 직접 허용해야 함 | [05장](docs/05-egress-control.md) |
+| Agent Framework로 직접 만든 에이전트 (함수 도구 1개) | ✅ 성공 — 응답에 `function_call`(`get_seoul_time`)·`function_call_output`이 기록되고, 같은 세션의 후속 질문은 도구 없이 답함 (cold 12.9초 / warm 3.2초) | [05장](docs/05-build-agent-framework-agent.md) |
+| V1. Kata VM 격리 배치 | ✅ 통과 — 세션 Pod가 `kata-vm-isolation`으로 sandbox 노드에서 실행, guest 커널이 host와 다름 | [07장 1)](docs/07-troubleshooting-cleanup.md#추가-검증-결과-2026-12-05) |
+| V2. 세션 스냅샷·복원 | ✅ 통과 (03장의 Blob private endpoint 필요) — 유휴 900초 뒤 자동 일시 중지, 재개 시 `/home/session` 복원 | [07장 1)](docs/07-troubleshooting-cleanup.md#추가-검증-결과-2026-12-05) |
+| V3. App Insights 트레이스 | ✅ 통과 — `invoke_agent` request와 `chat gpt-oss-120b` dependency가 같은 trace에 연결 | [07장 1)](docs/07-troubleshooting-cleanup.md#추가-검증-결과-2026-12-05) |
+| V4. sandbox 노드 풀 스케일링 | ✅ 통과 (주의사항 있음) — 확장 시 레이블·DaemonSet 자동, 축소 시 해당 노드의 활성 세션은 HTTP 503 | [07장 1)](docs/07-troubleshooting-cleanup.md#추가-검증-결과-2026-12-05) |
+| egress 통제 (Audit → Enforced) | ✅ 통과 — Audit은 허용 외 호출을 `AuditWouldDeny`로 기록, Enforced는 프록시가 HTTP 403으로 차단. 모델·텔레메트리 호스트도 직접 허용해야 함 | [06장](docs/06-egress-control.md) |
 
 가장 중요한 교훈 세 가지:
 
@@ -82,8 +83,9 @@ flowchart LR
 1. BYO AKS에서 Foundry(제어·라우팅·대화 저장)와 내 AKS(에이전트 실행)가 나누어 맡는 역할과, 고객이 책임지는 범위(네트워크, 노드 풀)를 설명할 수 있다.
 2. Korea Central에서 권한, quota, 모델, AKS 버전을 점검하고, az CLI만으로 Kata sandbox 풀이 있는 AKS를 Foundry에 연결하고, 그 연결이 만든 리소스·권한을 하나씩 확인할 수 있다.
 3. `az acr build`와 Foundry 데이터 평면 API로 에이전트를 배포·호출하고, cold/warm 지연과 세션 로그를 읽을 수 있다. 같은 환경을 `azd ai agent`로도 다룰 수 있다.
-4. 에이전트 egress 정책을 Audit 모드로 적용하고, App Insights의 egress 결정 기록을 근거로 Enforced 전에 허용할 호스트를 정할 수 있다.
-5. 리소스 그룹 삭제와 Foundry 계정 purge로 정리하고, 남은 리소스 그룹과 soft-delete 계정이 없는지 확인할 수 있다.
+4. Microsoft Agent Framework(`Agent`, `@tool`, `ResponsesHostServer`)로 함수 도구가 있는 에이전트를 직접 작성해 컨테이너 이미지로 배포하고, 응답과 세션 로그로 도구 호출을 확인할 수 있다.
+5. 에이전트 egress 정책을 Audit 모드로 적용하고, App Insights의 egress 결정 기록을 근거로 Enforced 전에 허용할 호스트를 정할 수 있다.
+6. 리소스 그룹 삭제와 Foundry 계정 purge로 정리하고, 남은 리소스 그룹과 soft-delete 계정이 없는지 확인할 수 있다.
 
 ---
 
@@ -95,14 +97,14 @@ flowchart LR
 | 실습 전용 구독과 **Owner** 권한 | 역할 할당과 identity 생성이 필요합니다. Owner 대신 User Access Administrator + Contributor도 됩니다 |
 | Korea Central quota | `Standard_D4ds_v5` ×1(4 vCPU), `Standard_D8as_v5` ×1(8 vCPU) |
 | BYO AKS public preview | 별도 등록 절차는 없습니다. 다만 공개된 지원 리전 목록이 없어서, Korea Central 외 리전은 03장의 계정 생성 결과로 확인합니다 |
-| 도구 | Azure CLI 2.94.0 이상(`--agent-hosting-*` 옵션, `aks-preview`, `application-insights` 확장), azd(`azure.ai.agents`, `azure.ai.projects` 확장, 05장에서 사용), `kubectl`, `kubelogin`, `git`, Pester 5 이상. 버전은 01장에서 맞춥니다 |
+| 도구 | Azure CLI 2.94.0 이상(`--agent-hosting-*` 옵션, `aks-preview`, `application-insights` 확장), azd(`azure.ai.agents`, `azure.ai.projects` 확장, 06장에서 사용), `kubectl`, `kubelogin`, `git`, Pester 5 이상. 버전은 01장에서 맞춥니다 |
 | 로그인 | `az login`과 `azd auth login`을 같은 계정으로 마칩니다 |
 
 ---
 
 ## 모듈 목차
 
-01 → 06 순서로 진행합니다. 01에서 실습 가능 여부를 판정하고, 02\~03에서 AKS와 Foundry를 연결합니다. 04에서 에이전트를 배포·호출하고, 05에서 에이전트의 외부 호출을 egress 정책으로 통제한 뒤, 06에서 회고(추가 검증 결과 포함)하고 모두 삭제합니다.
+01 → 07 순서로 진행합니다. 01에서 실습 가능 여부를 판정하고, 02\~03에서 AKS와 Foundry를 연결합니다. 04에서 샘플 에이전트를 배포·호출하고, 05에서 Microsoft Agent Framework로 나만의 에이전트를 만들어 배포합니다. 06에서 에이전트의 외부 호출을 egress 정책으로 통제한 뒤, 07에서 회고(추가 검증 결과 포함)하고 모두 삭제합니다.
 
 | # | 모듈 | 한 줄 설명 |
 |---|------|------------|
@@ -110,9 +112,10 @@ flowchart LR
 | 01 | [사전 준비](docs/01-prerequisites.md) | 도구·확장 최소 버전, 권한·quota·리전 가용성을 판정합니다. |
 | 02 | [AKS 프로비저닝](docs/02-provision-aks.md) | `az aks create`/`az aks nodepool add`로 Kata sandbox 풀이 있는 AKS를 만들고 요구사항을 검사합니다. |
 | 03 | [Foundry 프로비저닝](docs/03-provision-foundry.md) | 관리 ID·Storage·역할 할당을 만들고 `az cognitiveservices account create --agent-hosting-*`로 Foundry 계정을 AKS에 연결한 뒤, 클러스터에 생긴 구성 요소를 확인합니다. |
-| 04 | [에이전트 배포와 호출](docs/04-deploy-invoke-agent.md) | `az acr build`로 이미지를 만들고 `az rest`로 버전 생성·모델 권한·멀티턴 호출·세션 로그를 단계별로 확인한 뒤, 05장용 azd 환경을 구성합니다. |
-| 05 | [에이전트 egress 통제](docs/05-egress-control.md) | egress 정책을 Audit 모드로 에이전트 버전에 연결하고, 허용·거부 기록으로 에이전트가 호출하는 호스트를 확인합니다. Enforced 전환 시 반드시 열어야 할 URL도 정리합니다. |
-| 06 | [회고, 트러블슈팅, 정리](docs/06-troubleshooting-cleanup.md) | 추가 검증 결과(Kata 격리, 스냅샷, trace, 스케일링)와 preview 제약을 정리하고 전체 리소스를 삭제합니다. |
+| 04 | [에이전트 배포와 호출](docs/04-deploy-invoke-agent.md) | `az acr build`로 이미지를 만들고 `az rest`로 버전 생성·모델 권한·멀티턴 호출·세션 로그를 단계별로 확인한 뒤, 06장용 azd 환경을 구성합니다. |
+| 05 | [Microsoft Agent Framework로 나만의 에이전트 만들기](docs/05-build-agent-framework-agent.md) | 함수 도구 1개(서울 현재 시각)를 가진 최소 에이전트를 작성해 같은 클러스터에 배포하고, 응답과 세션 로그로 도구 호출을 확인합니다. |
+| 06 | [에이전트 egress 통제](docs/06-egress-control.md) | egress 정책을 Audit 모드로 에이전트 버전에 연결하고, 허용·거부 기록으로 에이전트가 호출하는 호스트를 확인합니다. Enforced 전환 시 반드시 열어야 할 URL도 정리합니다. |
+| 07 | [회고, 트러블슈팅, 정리](docs/07-troubleshooting-cleanup.md) | 추가 검증 결과(Kata 격리, 스냅샷, trace, 스케일링)와 preview 제약을 정리하고 전체 리소스를 삭제합니다. |
 
 02장 이후 새 PowerShell 창에서 다시 들어올 때의 최소 시작점은 아래와 같습니다. 자세한 명령은 각 모듈의 "0. 새 셸에서 상태 복구"에 있습니다.
 
@@ -121,7 +124,7 @@ flowchart LR
 Set-Location <이 저장소를 클론한 경로>; $repo = (Get-Location).Path
 # 이 실습 전용 kubeconfig를 쓰고, 02장 2)에서 저장한 접미사로 리소스 그룹 이름 복구
 $env:KUBECONFIG = "$repo\.azure\kubeconfig"; $suffix = Get-Content "$repo\.azure\suffix.txt"; $rg = "rg-foundry-byoaks-krc-$suffix"
-# (05장) azd의 BYO AKS preview 기능을 켜고, 샘플 폴더에서 04장 8)에서 만든 azd 환경 선택
+# (06장) azd의 BYO AKS preview 기능을 켜고, 샘플 폴더에서 04장 8)에서 만든 azd 환경 선택
 $env:AZD_ALPHA_ENABLE_AGENTS_BYO_AKS = 'true'
 Set-Location "$repo\work\sample"; azd env select "byoaks-$suffix"
 ```
@@ -137,27 +140,28 @@ Set-Location "$repo\work\sample"; azd env select "byoaks-$suffix"
 | 02 | AKS 프로비저닝 | 20분 |
 | 03 | Foundry 프로비저닝 | 35분 |
 | 04 | 에이전트 배포와 호출 | 20분 |
-| 05 | 에이전트 egress 통제 | 25분 |
-| 06 | 회고, 트러블슈팅, 정리 | 20분 |
-| | **합계** | **약 140분** |
+| 05 | Agent Framework로 나만의 에이전트 만들기 | 15분 |
+| 06 | 에이전트 egress 통제 | 25분 |
+| 07 | 회고, 트러블슈팅, 정리 | 20분 |
+| | **합계** | **약 155분** |
 
 ---
 
 ## 비용 개요
 
-> 고정 금액은 약속하지 않습니다. 구독, 계약 가격, 실행 시간, 로그 수집량에 따라 달라집니다. 아래 단가는 2026-12-05에 [Azure Retail Prices API](https://learn.microsoft.com/en-us/rest/api/cost-management/retail-prices/azure-retail-prices)에서 조회한 Korea Central 종량제(Linux) 가격입니다. 실습이 끝나면 반드시 [06장 정리](docs/06-troubleshooting-cleanup.md#2-리소스-그룹-삭제와-foundry-계정-purge)를 실행하세요.
+> 고정 금액은 약속하지 않습니다. 구독, 계약 가격, 실행 시간, 로그 수집량에 따라 달라집니다. 아래 단가는 2026-12-05에 [Azure Retail Prices API](https://learn.microsoft.com/en-us/rest/api/cost-management/retail-prices/azure-retail-prices)에서 조회한 Korea Central 종량제(Linux) 가격입니다. 실습이 끝나면 반드시 [07장 정리](docs/07-troubleshooting-cleanup.md#2-리소스-그룹-삭제와-foundry-계정-purge)를 실행하세요.
 
 | 리소스 | 과금 기준 | 실습 관점 메모 |
 |--------|-----------|----------------|
-| AKS system 노드 `Standard_D4ds_v5` ×1 | 실행 시간 (약 $0.278/시간) | 02장부터 06장 삭제까지 계속 켜져 있습니다 |
-| AKS sandbox 노드 `Standard_D8as_v5` ×1 | 실행 시간 (약 $0.424/시간) | 02장부터 06장 삭제까지 계속 켜져 있습니다 |
+| AKS system 노드 `Standard_D4ds_v5` ×1 | 실행 시간 (약 $0.278/시간) | 02장부터 07장 삭제까지 계속 켜져 있습니다 |
+| AKS sandbox 노드 `Standard_D8as_v5` ×1 | 실행 시간 (약 $0.424/시간) | 02장부터 07장 삭제까지 계속 켜져 있습니다 |
 | AKS 컨트롤 플레인 | Free 계층 | 02장 `az aks create`에서 `--tier`를 지정하지 않아 Free 계층으로 만들어집니다 |
 | ACR Premium | 일 단위 (약 $1.67/일) | 03장 7)에서 만든 레지스트리입니다. 샘플 azd 템플릿이 만드는 레지스트리와 같은 Premium SKU입니다 |
 | 모델 `gpt-oss-120b` GlobalStandard | 토큰 사용량 | 이 실습은 수십 번 호출하므로 소액입니다 |
 | Storage(ZRS), App Insights + Log Analytics | 용량, 트랜잭션, 수집량 | 스냅샷 1개가 약 27 KB이고, 로그 수집량도 적습니다 |
 | Blob private endpoint | 시간 + 처리량 | 03장 2)에서 Storage와 함께 만듭니다 |
 
-전체 실습(약 140분) 기준 예상 비용: **USD $2–4 수준**입니다. AKS 노드 2대(시간당 약 $0.70)가 대부분을 차지하고, ACR, 모델 토큰, 로그 수집이 소액 더해집니다. 06장 정리를 미루면 노드 요금이 계속 쌓입니다.
+전체 실습(약 155분) 기준 예상 비용: **USD $2–4 수준**입니다. AKS 노드 2대(시간당 약 $0.70)가 대부분을 차지하고, ACR, 모델 토큰, 로그 수집이 소액 더해집니다. 07장 정리를 미루면 노드 요금이 계속 쌓입니다.
 
 ---
 
@@ -180,8 +184,9 @@ Set-Location "$repo\work\sample"; azd env select "byoaks-$suffix"
 | AKS 생성, 요구사항 검사, `kubectl` 권한(`Forbidden`)에서 막힌다 | [docs/02-provision-aks.md#트러블슈팅](docs/02-provision-aks.md#트러블슈팅) |
 | Foundry 계정 생성(`--agent-hosting-*`)이 실패하거나 클러스터에 Foundry 구성 요소가 보이지 않는다 | [docs/03-provision-foundry.md#트러블슈팅](docs/03-provision-foundry.md#트러블슈팅) |
 | 이미지 빌드, 버전 활성화, 모델 권한, 호출 출력이 기대와 다르다 | [docs/04-deploy-invoke-agent.md#트러블슈팅](docs/04-deploy-invoke-agent.md#트러블슈팅) |
-| egress 정책 연결 실패, Audit 기록 없음, Enforced로 바꾼 뒤 `egress_policy_denied`(403) | [docs/05-egress-control.md#트러블슈팅](docs/05-egress-control.md#트러블슈팅) |
-| 스냅샷 초기화 실패(`Degraded`), trace 누락, 노드 축소 뒤 `HTTP 503`, 리소스 삭제·purge 등 실습 전체에서 겪은 문제 모음 | [docs/06-troubleshooting-cleanup.md#트러블슈팅](docs/06-troubleshooting-cleanup.md#트러블슈팅) |
+| 직접 만든 에이전트의 버전 실패, 모델 권한 오류, 도구 미호출, `az rest` 출력의 한글 깨짐(cp949) | [docs/05-build-agent-framework-agent.md#트러블슈팅](docs/05-build-agent-framework-agent.md#트러블슈팅) |
+| egress 정책 연결 실패, Audit 기록 없음, Enforced로 바꾼 뒤 `egress_policy_denied`(403) | [docs/06-egress-control.md#트러블슈팅](docs/06-egress-control.md#트러블슈팅) |
+| 스냅샷 초기화 실패(`Degraded`), trace 누락, 노드 축소 뒤 `HTTP 503`, 리소스 삭제·purge 등 실습 전체에서 겪은 문제 모음 | [docs/07-troubleshooting-cleanup.md#트러블슈팅](docs/07-troubleshooting-cleanup.md#트러블슈팅) |
 
 ---
 
@@ -190,10 +195,11 @@ Set-Location "$repo\work\sample"; azd env select "byoaks-$suffix"
 | 파일 | 용도 |
 | --- | --- |
 | `scripts/Test-AksRequirements.ps1` | AKS 클러스터가 BYO AKS 요구사항(버전, SKU, 네트워크, OIDC·Workload Identity, Kata sandbox 풀, 노드 이미지)을 만족하는지 검사(02장) |
-| `scripts/Get-SandboxPlacement.ps1` | (선택) Pod별 노드·RuntimeClass·노드 레이블을 판정. 06장에 정리한 V1·V4 결과를 재현할 때 사용 |
-| `scripts/Get-SessionSnapshot.ps1` | (선택) 스냅샷 이벤트 로그, Blob 트랜잭션 메트릭, (가능하면) Blob 목록을 조회. 06장에 정리한 V2 결과를 재현할 때 사용 |
-| `scripts/Get-AgentTelemetry.ps1` | (선택) App Insights의 requests·dependencies·traces 건수와 최근 항목을 조회. 06장에 정리한 V3 결과를 재현할 때 사용 |
+| `scripts/Get-SandboxPlacement.ps1` | (선택) Pod별 노드·RuntimeClass·노드 레이블을 판정. 07장에 정리한 V1·V4 결과를 재현할 때 사용 |
+| `scripts/Get-SessionSnapshot.ps1` | (선택) 스냅샷 이벤트 로그, Blob 트랜잭션 메트릭, (가능하면) Blob 목록을 조회. 07장에 정리한 V2 결과를 재현할 때 사용 |
+| `scripts/Get-AgentTelemetry.ps1` | (선택) App Insights의 requests·dependencies·traces 건수와 최근 항목을 조회. 07장에 정리한 V3 결과를 재현할 때 사용 |
 | `scripts/lib/*.psm1` | 위 스크립트의 판정 로직(`AksRequirements`, `SandboxPlacement`, `SnapshotBlob`)과 문서 민감정보 검사(`Redaction`) |
+| `samples/seoul-time-agent/` | 05장에서 빌드·배포하는 Microsoft Agent Framework 샘플 에이전트(`main.py`, `requirements.txt`, `Dockerfile`) |
 | `tests/DocStyle.Tests.ps1` | README와 각 모듈이 이 가이드의 형식(섹션 순서, 태그, 내비게이션, 링크·앵커)을 지키는지 검사 |
 
 판정 로직과 문서 형식은 Pester로 테스트합니다.

@@ -1,4 +1,4 @@
-# 05. 에이전트 egress 통제 — Audit으로 외부 호출 기록하기
+# 06. 에이전트 egress 통제 — Audit으로 외부 호출 기록하기
 
 > 내 AKS의 sandbox 노드에서 실행되는 에이전트가 어디로 나가는지 기록하고 차단해 봅니다. GitHub API만 허용하는 egress 정책을 Audit 모드로 걸어, 허용 밖 요청과 에이전트가 실제로 호출하는 호스트를 기록으로 확인합니다.
 >
@@ -298,7 +298,7 @@ sbx-06e962665fa842d29d34036350-df22d3d764ac5038b5c885ca172q95jq   Full
 
 [Foundry 포털](https://ai.azure.com)의 **Guardrails** 메뉴에서도 배포 결과를 확인할 수 있습니다. `egress-audit`가 `Agent` 유형으로 보이고, **Applied to**에 이 에이전트가 표시됩니다.
 
-![Foundry 포털 Guardrails 목록. egress-audit가 Type Agent, Applied to agent-framework-agent-basic-responses-byoaks로 표시된 화면](images/05-foundry-portal-guardrails.png)
+![Foundry 포털 Guardrails 목록. egress-audit가 Type Agent, Applied to agent-framework-agent-basic-responses-byoaks로 표시된 화면](images/06-foundry-portal-guardrails.png)
 🟢 **실행**
 
 새 세션 Pod에서 1)의 probe를 다시 실행하고, 프록시 로그를 봅니다.
@@ -416,7 +416,7 @@ $q = @(
 
 - Audit 정책을 붙인 버전의 새 세션에서 `example.com`이 HTTP 200이고, App Insights에 `AuditWouldDeny`로 기록되었다.
 - Foundry 포털 **Guardrails**에서 `egress-audit`가 에이전트에 적용된 것이 보인다.
-- RAI 정책 `egress-audit`는 Foundry 계정의 하위 리소스라 06장에서 계정과 함께 삭제됩니다. egress 통제를 계속 쓰지 않으려면 `work\sample\azure.yaml`의 `policies`를 지우고 다시 배포합니다.
+- RAI 정책 `egress-audit`는 Foundry 계정의 하위 리소스라 07장에서 계정과 함께 삭제됩니다. egress 통제를 계속 쓰지 않으려면 `work\sample\azure.yaml`의 `policies`를 지우고 다시 배포합니다.
 
 ## 트러블슈팅
 
@@ -428,4 +428,4 @@ $q = @(
 | 정책을 바꿨는데 결과가 그대로다 | `kubectl get pod <sbx-pod> -n <project-namespace> -o jsonpath='{.metadata.labels}'` | 실행 중인 세션은 정책을 다시 읽지 않습니다. `--new-session`으로 새 세션을 만들고 템플릿 레이블의 버전 번호를 확인합니다 |
 | App Insights egress 결정 조회가 비어 있다 | KQL의 `ago(30m)` 범위 | 수집 지연이 있으니 2, 3분 뒤 다시 조회하고, 범위가 호출 시각을 포함하는지 확인합니다 |
 
-이전 모듈: [04. 에이전트 배포와 호출](./04-deploy-invoke-agent.md) · 다음 모듈: [06. 회고, 트러블슈팅, 정리](./06-troubleshooting-cleanup.md)
+이전 모듈: [05. Microsoft Agent Framework로 나만의 에이전트 만들기](./05-build-agent-framework-agent.md) · 다음 모듈: [07. 회고, 트러블슈팅, 정리](./07-troubleshooting-cleanup.md)

@@ -1,0 +1,7 @@
+agent-framework-core==1.21.0
+agent-framework-openai==1.15.0
+agent-framework-foundry-hosting==1.0.0b261002
+azure-ai-agentserver-core==2.2.0
+azure-ai-agentserver-responses==2.3.0
+azure-ai-agentserver-invocations==1.2.0
+azure-identity==1.26.0
