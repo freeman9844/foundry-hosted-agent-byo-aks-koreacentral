@@ -290,7 +290,7 @@ HTTP 409
 
 - `PublicNetwork`가 `Enabled`인 구독이라도 private endpoint를 만들어 두면 같은 경로로 동작합니다.
 - private endpoint는 시간당 요금이 붙습니다. private endpoint, 네트워크 인터페이스, 사설 DNS 영역은 `$rg`에 있어 리소스 그룹을 지울 때 함께 삭제됩니다.
-- private endpoint가 없으면 05장 V2에서 `foundry-controller` 로그에 `InitializeSnapshotStorage Outcome=Degraded`가 5분마다 반복되고, 자동 일시 중지가 건너뛰어집니다.
+- private endpoint가 없으면 `foundry-controller` 로그에 `InitializeSnapshotStorage Outcome=Degraded`가 5분마다 반복되고, 자동 일시 중지가 건너뛰어집니다.
 
 ### 3) identity 역할 할당
 
@@ -551,7 +551,7 @@ foundry-project-2b034aa4eae0651d06303585-6b14d7f51672-64ffkpsfj   1/1     Runnin
 04장에서 에이전트 이미지를 빌드해 올릴 ACR과, 에이전트 trace를 받을 App Insights를 만듭니다.
 
 - **ACR**: sandbox Pod는 AKS 노드(kubelet identity)가 이미지를 받아 실행하므로, kubelet identity에 `AcrPull`을 줍니다.
-- **App Insights**: Log Analytics 기반으로 만들고, 프로젝트에 `AppInsights` 연결을 추가합니다. 에이전트의 trace와 로그가 이 연결을 통해 App Insights로 전송됩니다(05장 V3).
+- **App Insights**: Log Analytics 기반으로 만들고, 프로젝트에 `AppInsights` 연결을 추가합니다. 에이전트의 trace와 로그가 이 연결을 통해 App Insights로 전송됩니다(05장에서 egress 결정 기록을 조회할 때도 사용).
 
 🟢 **실행**
 

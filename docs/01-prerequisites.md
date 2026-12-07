@@ -190,7 +190,7 @@ Standard_D4ds_v5 restrictions=0
 
 ⚠️ **주의**
 
-quota는 sandbox 풀을 2대로 늘리는 [05장 V4](05-verify-byo-aks.md#4-v4-sandbox-노드-풀-스케일링)까지 고려해 `standardDASv5Family`에 16 vCPU 이상 여유가 있어야 합니다.
+quota는 `standardDDSv5Family`에 4 vCPU(system 풀), `standardDASv5Family`에 8 vCPU(sandbox 풀) 이상 여유가 있어야 합니다. sandbox 노드를 늘려 보려면 1대당 8 vCPU가 더 필요합니다.
 
 ### 4) 결과 판정과 데이터 처리 위치
 
@@ -201,7 +201,7 @@ quota는 sandbox 풀을 2대로 늘리는 [05장 V4](05-verify-byo-aks.md#4-v4-s
 | 항목 | 필요 조건 | Korea Central 결과 | 판정 |
 | --- | --- | --- | --- |
 | 권한 | 역할 할당을 만들 수 있는 권한(Owner 또는 User Access Administrator + Contributor) | 관리 그룹에서 상속된 Owner | 성공 |
-| quota | System 풀 `Standard_D4ds_v5` ×1(4 vCPU), sandbox 풀 `Standard_D8as_v5` ×1\~2(8\~16 vCPU) | DDSv5 0/100, DASv5 0/100 | 성공 |
+| quota | System 풀 `Standard_D4ds_v5` ×1(4 vCPU), sandbox 풀 `Standard_D8as_v5` ×1(8 vCPU) | DDSv5 0/100, DASv5 0/100 | 성공 |
 | 모델 | 샘플 기본값 `gpt-oss-120b` v1 GlobalStandard | GlobalStandard, DeveloperTier 제공 | 성공 |
 | AKS 버전 | 문서 권장 `1.36.3` | 1.36.0\~1.36.5 지원 | 성공 |
 | VM SKU | `Standard_D4ds_v5`, `Standard_D8as_v5` | 제한 없음 | 성공 |
@@ -226,6 +226,6 @@ quota는 sandbox 풀을 2대로 늘리는 [05장 V4](05-verify-byo-aks.md#4-v4-s
 | `azd version`이 업그레이드 전 버전을 보여 준다 | `Get-Command azd \| Select-Object Source` | 기존 터미널은 이전 PATH를 쥐고 있습니다. 새 터미널을 엽니다 |
 | `--query`의 JMESPath가 `az.cmd`에서 깨진다 | 같은 명령을 `-o json`으로 실행 | `-o json \| ConvertFrom-Json`으로 받아 `Where-Object`로 거릅니다 |
 | 역할 목록에 Owner가 없다 | `az role assignment list --include-inherited ...` | 구독 관리자에게 Owner 또는 User Access Administrator + Contributor를 요청합니다. 03장에서 identity를 만들고 역할을 직접 할당합니다 |
-| DASv5 quota 여유가 16 vCPU 미만이다 | `az vm list-usage -l koreacentral -o table` | 포털의 할당량 화면에서 증설을 요청하거나, V4 확장 단계를 건너뜁니다 |
+| DASv5 quota 여유가 8 vCPU 미만이다 | `az vm list-usage -l koreacentral -o table` | 포털의 할당량 화면에서 증설을 요청합니다 |
 
 이전 모듈: [00. 개요](../README.md) · 다음 모듈: [02. AKS 프로비저닝](./02-provision-aks.md)

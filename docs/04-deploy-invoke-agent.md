@@ -356,7 +356,7 @@ foundry-project-2b034aa4eae0651d06303585-6b14d7f51672-64ffkpsfj   1/1     Runnin
 sbx-9bbfb1927b474949ab6b1f88e2-b8cabcce5b2ee86810defa3f37fhfsdq   3/3     Running   0          25s   10.244.1.132   aks-sandbox-<id>-vmss000000
 ```
 
-`sbx-*` Pod가 sandbox 노드에서 컨테이너 3개로 실행 중입니다. 이 Pod가 어떤 runtime에서 실행되는지는 [05장 V1](05-verify-byo-aks.md#1-v1-kata-vm-격리-배치)에서 확인합니다.
+`sbx-*` Pod가 sandbox 노드에서 컨테이너 3개로 실행 중입니다. 이 Pod가 Kata VM 격리(RuntimeClass `kata-vm-isolation`)로 실행된다는 검증 결과는 [06장 1)](06-troubleshooting-cleanup.md#추가-검증-결과-2026-12-05)에 정리했습니다.
 
 ### 7) 세션 로그 스트림
 
@@ -407,7 +407,7 @@ curl: (28) Operation timed out after 20009 milliseconds with 28317 bytes receive
 
 👁️ **설명**
 
-05장의 일부 검증은 `azd ai agent invoke`(새 세션 반복 생성)와 `azd deploy`(RAI 정책을 붙인 새 버전 배포)를 씁니다. `azd`는 `azd provision`이 만든 환경 값을 읽어 동작하므로, 03\~04장에서 직접 만든 리소스 정보를 `azd` 환경에 넣어 줍니다. 이렇게 하면 `azd provision` 없이도 샘플의 `azd` 명령을 그대로 쓸 수 있습니다.
+05장은 `azd deploy`(egress 정책을 붙인 새 버전 배포)와 `azd ai agent invoke --new-session`(새 세션 생성)을 씁니다. `azd`는 `azd provision`이 만든 환경 값을 읽어 동작하므로, 03\~04장에서 직접 만든 리소스 정보를 `azd` 환경에 넣어 줍니다. 이렇게 하면 `azd provision` 없이도 샘플의 `azd` 명령을 그대로 쓸 수 있습니다.
 
 | 환경 변수 | 값 |
 | --- | --- |
@@ -459,7 +459,7 @@ New environment 'byoaks-<suffix>' was set as default
 `azd`로 새 세션을 열어 호출되는지 확인합니다.
 
 ```powershell
-# 새 세션으로 호출(05장 V4에서 같은 방식으로 세션을 여러 개 만듦)
+# 새 세션으로 호출(05장에서 정책을 바꿀 때마다 같은 방식으로 새 세션을 만듦)
 azd ai agent invoke --new-session "Reply with exactly: AZD-INVOKE-OK"
 ```
 
@@ -519,4 +519,4 @@ Platform latency (cold): response headers 9822 ms
 | `azd ai agent ...`가 `agent name could not be resolved` 등으로 실패한다 | `azd env get-values` | 8)의 환경 변수, 특히 `AGENT_..._NAME`, `_RESPONSES_ENDPOINT`, `_PROTOCOL_ENDPOINTS_VERSION`을 확인합니다 |
 | 출력 일부가 보이지 않는다 | `azd ai agent invoke ... *> invoke.log` | `\| Select-Object -First N`으로 자르면 azd 출력이 끊깁니다. 파일로 저장한 뒤 확인합니다 |
 
-이전 모듈: [03. Foundry 프로비저닝](./03-provision-foundry.md) · 다음 모듈: [05. BYO AKS 추가 검증](./05-verify-byo-aks.md)
+이전 모듈: [03. Foundry 프로비저닝](./03-provision-foundry.md) · 다음 모듈: [05. 에이전트 egress 통제](./05-egress-control.md)
