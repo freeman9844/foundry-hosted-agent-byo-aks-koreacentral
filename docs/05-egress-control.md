@@ -142,10 +142,11 @@ denied   https://example.com/         HTTP 200
 
 👁️ **설명**
 
-egress 정책은 Foundry 계정의 RAI 정책(`Microsoft.CognitiveServices/accounts/raiPolicies`) 안에 `egressPolicy`로 들어갑니다. RAI 정책이므로 `contentFilters`가 반드시 있어야 해서, 아래 함수는 기본 콘텐츠 필터(Microsoft.DefaultV2와 같은 Medium 수준)에 egress 규칙을 붙여 `az rest`로 PUT합니다.
+egress 정책은 Foundry 계정의 RAI 정책(`Microsoft.CognitiveServices/accounts/raiPolicies`) 안에 `egressPolicy`로 들어갑니다. 정책 본문은 아래 JSON 그대로이며, 파일로 저장해 `az rest`로 PUT합니다.
 
-- 규칙: `ruleType: Fqdn`, `match.host`(필수, `*.contoso.com` 같은 와일드카드 가능, `https://`나 경로는 넣지 않음), `match.path`(선택), `action.actionType`(`Allow` 등)
-- `mode`: `Audit`(기록만) 또는 `Enforced`(차단), `defaultAction`: 규칙에 맞지 않는 요청의 기본 처리
+- `contentFilters`: RAI 정책이라 콘텐츠 필터가 반드시 있어야 합니다. 여기서는 기본 정책 `Microsoft.DefaultV2`와 같은 Medium 수준을 그대로 적었습니다. egress와는 관계없는 부분입니다.
+- `egressPolicy.mode`: `Audit`(기록만) 또는 `Enforced`(차단). `defaultAction`은 규칙에 맞지 않는 요청의 기본 처리입니다.
+- `rules`: `ruleType: Fqdn`, `match.host`(필수, `*.contoso.com` 같은 와일드카드 가능, `https://`나 경로는 넣지 않음), `match.path`(선택), `action.actionType`(`Allow` 등)
 
 🟢 **실행**
 
@@ -154,37 +155,39 @@ egress 정책은 Foundry 계정의 RAI 정책(`Microsoft.CognitiveServices/accou
 $sub     = az account show --query id -o tsv
 $raiBase = "https://management.azure.com/subscriptions/$sub/resourceGroups/$rg/providers/Microsoft.CognitiveServices/accounts/$acct/raiPolicies"
 
-# 호스트(필요 시 경로)가 일치하면 Allow하는 Fqdn egress 규칙 객체 생성
-function New-EgressRule($Name, $HostName, $Path) {
-    $match = [ordered]@{ host = $HostName }
-    if ($Path) { $match.path = $Path }
-    [ordered]@{ name = $Name; ruleType = 'Fqdn'; match = $match; action = @{ actionType = 'Allow' } }
-}
-
-# 기본 콘텐츠 필터 + egressPolicy(기본 Deny)를 담은 RAI 정책을 az rest PUT으로 생성·갱신
-function Set-EgressPolicy($PolicyName, $Mode, $Rules) {
-    # Prompt·Completion 양쪽에 DefaultV2와 같은 Medium 수준 필터 구성(Jailbreak는 Prompt만)
-    $filters = foreach ($src in 'Prompt', 'Completion') {
-        foreach ($n in 'Hate', 'Sexual', 'Violence', 'Selfharm') {
-            [ordered]@{ name = $n; blocking = $true; enabled = $true; severityThreshold = 'Medium'; source = $src }
-        }
-        if ($src -eq 'Prompt') { [ordered]@{ name = 'Jailbreak'; blocking = $true; enabled = $true; source = 'Prompt' } }
+# api.github.com만 허용하고 나머지는 기본 Deny로 기록하는 Audit 정책 본문을 git 제외 폴더 .azure\에 저장
+@'
+{
+  "properties": {
+    "basePolicyName": "Microsoft.DefaultV2",
+    "mode": "Blocking",
+    "contentFilters": [
+      { "name": "Hate",      "blocking": true, "enabled": true, "severityThreshold": "Medium", "source": "Prompt" },
+      { "name": "Sexual",    "blocking": true, "enabled": true, "severityThreshold": "Medium", "source": "Prompt" },
+      { "name": "Violence",  "blocking": true, "enabled": true, "severityThreshold": "Medium", "source": "Prompt" },
+      { "name": "Selfharm",  "blocking": true, "enabled": true, "severityThreshold": "Medium", "source": "Prompt" },
+      { "name": "Jailbreak", "blocking": true, "enabled": true, "source": "Prompt" },
+      { "name": "Hate",      "blocking": true, "enabled": true, "severityThreshold": "Medium", "source": "Completion" },
+      { "name": "Sexual",    "blocking": true, "enabled": true, "severityThreshold": "Medium", "source": "Completion" },
+      { "name": "Violence",  "blocking": true, "enabled": true, "severityThreshold": "Medium", "source": "Completion" },
+      { "name": "Selfharm",  "blocking": true, "enabled": true, "severityThreshold": "Medium", "source": "Completion" }
+    ],
+    "egressPolicy": {
+      "mode": "Audit",
+      "defaultAction": "Deny",
+      "rules": [
+        { "name": "allow-github-api", "ruleType": "Fqdn", "match": { "host": "api.github.com" }, "action": { "actionType": "Allow" } }
+      ]
     }
-    $body = @{ properties = [ordered]@{
-        basePolicyName = 'Microsoft.DefaultV2'; mode = 'Blocking'; contentFilters = @($filters)
-        egressPolicy   = [ordered]@{ mode = $Mode; defaultAction = 'Deny'; rules = @($Rules) }
-    } }
-    # 본문을 임시 JSON 파일로 저장한 뒤 @파일 형식으로 PUT하고 egressPolicy 부분만 출력
-    $file = Join-Path $env:TEMP "$PolicyName.json"
-    [IO.File]::WriteAllText($file, ($body | ConvertTo-Json -Depth 10))
-    az rest --method put --url "$raiBase/$($PolicyName)?api-version=2026-09-01" `
-        --headers 'Content-Type=application/json' --body "@$file" --query 'properties.egressPolicy' -o json
+  }
 }
+'@ | Set-Content "$repo\.azure\egress-audit.json"
 
-# api.github.com만 허용하는 Audit 모드 정책 egress-audit 생성
-Set-EgressPolicy egress-audit Audit @(New-EgressRule allow-github-api api.github.com)
+# 파일 내용으로 RAI 정책 egress-audit를 생성(같은 이름이면 덮어씀)하고 egressPolicy 부분만 출력
+az rest --method put --url "$raiBase/egress-audit?api-version=2026-09-01" `
+    --headers 'Content-Type=application/json' --body "@$repo\.azure\egress-audit.json" `
+    --query 'properties.egressPolicy' -o json
 ```
-
 📋 **예상 출력**
 
 `"mode": "Audit"`, `"defaultAction": "Deny"`와 규칙 `allow-github-api`가 보이면 됩니다.
@@ -342,8 +345,12 @@ $q = @(
 🟢 **실행**
 
 ```powershell
-# 같은 규칙으로 Enforced 모드 정책 egress-enforced를 별도 생성
-Set-EgressPolicy egress-enforced Enforced @(New-EgressRule allow-github-api api.github.com)
+# 2)의 Audit 정책 파일에서 egressPolicy.mode만 Enforced로 바꿔 새 파일로 저장
+(Get-Content "$repo\.azure\egress-audit.json" -Raw) -replace '"mode": "Audit"', '"mode": "Enforced"' |
+    Set-Content "$repo\.azure\egress-enforced.json"
+# 별도 RAI 정책 egress-enforced로 생성
+az rest --method put --url "$raiBase/egress-enforced?api-version=2026-09-01" `
+    --headers 'Content-Type=application/json' --body "@$repo\.azure\egress-enforced.json" -o none
 ```
 
 `azure.yaml`의 `raiPolicyName` 끝을 `raiPolicies/egress-enforced`로 바꾼 뒤 배포하고 새 세션을 만듭니다.
@@ -429,14 +436,42 @@ denied   https://example.com/         HTTP 403 b'{"title":"BYO AKS Egress Proxy 
 🟢 **실행**
 
 ```powershell
-# 같은 egress-enforced 정책에 모델·텔레메트리 호스트 허용 규칙을 추가해 덮어쓰고 규칙 이름만 출력
-Set-EgressPolicy egress-enforced Enforced @(
-    New-EgressRule allow-github-api api.github.com
-    New-EgressRule allow-foundry-model "$acct.services.ai.azure.com" '/openai/*'
-    New-EgressRule allow-appinsights-ingest '*.in.applicationinsights.azure.com'
-    New-EgressRule allow-azmon-sdk-settings settings.sdk.monitor.azure.com
-    New-EgressRule allow-agent365-otlp agent365.svc.cloud.microsoft
-) | ConvertFrom-Json | ForEach-Object { $_.rules.name }
+# 모델·텔레메트리 호스트 허용 규칙 4개를 추가한 Enforced 정책 본문 저장($acct는 03장의 Foundry 계정 이름으로 치환됨)
+@"
+{
+  "properties": {
+    "basePolicyName": "Microsoft.DefaultV2",
+    "mode": "Blocking",
+    "contentFilters": [
+      { "name": "Hate",      "blocking": true, "enabled": true, "severityThreshold": "Medium", "source": "Prompt" },
+      { "name": "Sexual",    "blocking": true, "enabled": true, "severityThreshold": "Medium", "source": "Prompt" },
+      { "name": "Violence",  "blocking": true, "enabled": true, "severityThreshold": "Medium", "source": "Prompt" },
+      { "name": "Selfharm",  "blocking": true, "enabled": true, "severityThreshold": "Medium", "source": "Prompt" },
+      { "name": "Jailbreak", "blocking": true, "enabled": true, "source": "Prompt" },
+      { "name": "Hate",      "blocking": true, "enabled": true, "severityThreshold": "Medium", "source": "Completion" },
+      { "name": "Sexual",    "blocking": true, "enabled": true, "severityThreshold": "Medium", "source": "Completion" },
+      { "name": "Violence",  "blocking": true, "enabled": true, "severityThreshold": "Medium", "source": "Completion" },
+      { "name": "Selfharm",  "blocking": true, "enabled": true, "severityThreshold": "Medium", "source": "Completion" }
+    ],
+    "egressPolicy": {
+      "mode": "Enforced",
+      "defaultAction": "Deny",
+      "rules": [
+        { "name": "allow-github-api",         "ruleType": "Fqdn", "match": { "host": "api.github.com" }, "action": { "actionType": "Allow" } },
+        { "name": "allow-foundry-model",      "ruleType": "Fqdn", "match": { "host": "$acct.services.ai.azure.com", "path": "/openai/*" }, "action": { "actionType": "Allow" } },
+        { "name": "allow-appinsights-ingest", "ruleType": "Fqdn", "match": { "host": "*.in.applicationinsights.azure.com" }, "action": { "actionType": "Allow" } },
+        { "name": "allow-azmon-sdk-settings", "ruleType": "Fqdn", "match": { "host": "settings.sdk.monitor.azure.com" }, "action": { "actionType": "Allow" } },
+        { "name": "allow-agent365-otlp",      "ruleType": "Fqdn", "match": { "host": "agent365.svc.cloud.microsoft" }, "action": { "actionType": "Allow" } }
+      ]
+    }
+  }
+}
+"@ | Set-Content "$repo\.azure\egress-enforced.json"
+
+# 같은 정책 egress-enforced를 덮어쓰고 규칙 이름만 출력
+az rest --method put --url "$raiBase/egress-enforced?api-version=2026-09-01" `
+    --headers 'Content-Type=application/json' --body "@$repo\.azure\egress-enforced.json" `
+    --query 'properties.egressPolicy.rules[].name' -o tsv
 # 새 세션으로 호출해 Enforced 상태에서 정상 응답하는지 확인
 azd ai agent invoke --new-session "Reply with exactly: EGRESS-ENFORCED-FULL-OK"
 ```
