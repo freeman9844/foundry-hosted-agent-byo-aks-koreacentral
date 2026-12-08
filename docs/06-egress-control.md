@@ -336,7 +336,7 @@ denied   https://example.com/         HTTP 200
 {"timestamp":"2026-12-06T05:23:08.215173Z","level":"Information","serviceName":"foundry-egress-proxy",...,"message":"Egress Proxy audited request: egress_policy_denied. enforcementMode: AUDIT, outcome: Passthrough, deniedRequestCount: 1.",...}
 ```
 
-Audit에서는 두 호스트 모두 통과합니다. 프록시 로그에는 요약(`deniedRequestCount`)만 남으므로, 어떤 요청이었는지는 App Insights에서 확인합니다.
+Audit에서는 두 호스트 모두 통과합니다. 프록시 로그에는 요약(`deniedRequestCount`)만 남으므로, 어떤 요청이었는지는 App Insights에서 확인합니다. 요약 줄은 요청마다 바로 찍히지 않고 다음 거부 때 그동안의 건수를 모아 남기기도 합니다. 2026-12-08 재검증에서는 `deniedRequestCount: 1` 한 줄만 보였고, 몇 분 뒤 probe를 다시 실행하자 `deniedRequestCount: 6`이 찍혔습니다. 이 명령에서 줄이 안 보이면 probe를 한 번 더 실행한 뒤 다시 확인합니다.
 
 🟢 **실행**
 
@@ -376,6 +376,7 @@ $q = @(
 - probe의 `api.github.com`은 `MatchedAllowRule`, `example.com`은 `AuditWouldDeny`입니다.
 - **에이전트 자신의 요청도 `AuditWouldDeny`입니다.** 모델 호출(`/openai/v1/chat/completions`), Agent 365 OTLP trace, Azure Monitor SDK 설정 조회, App Insights 수집이 모두 Enforced에서 막힐 요청입니다. Audit의 목적이 바로 이 목록을 미리 얻는 것입니다.
 - KQL에서 뺀 대화 저장·조회 요청(`/api/projects/<project>/storage/...`)은 플랫폼 규칙으로 허용되므로 따로 허용할 필요가 없습니다.
+- 결정 기록이 일부 빠질 수 있습니다. 2026-12-08 재검증에서는 새 세션의 첫 요청 2건(모델 호출, Agent 365 trace)만 들어오고, 바로 실행한 probe와 Azure Monitor SDK 요청 기록은 끝내 들어오지 않았습니다. 프록시는 이 요청들을 거부 건수로 집계했으므로 정책은 적용된 상태입니다. probe 결과가 안 보이면 probe를 다시 실행하고 2, 3분 뒤 KQL을 다시 조회합니다. 재검증에서는 다시 실행한 probe의 `Allow`/`AuditWouldDeny`가 정상으로 기록됐습니다.
 
 **판정: ✅ 통과.** egress 정책을 붙인 새 세션에서 허용 규칙(`api.github.com`)은 `Allow`, 그 밖의 요청은 `AuditWouldDeny`로 기록되었습니다.
 

@@ -169,24 +169,19 @@ foreach ($size in 'Standard_D8as_v5','Standard_D4ds_v5') {
 
 📋 **예상 출력**
 
-2026-12-05 실제 출력(가림 처리):
+2026-12-05 실제 출력(가림 처리, 발췌)입니다. 역할·모델·AKS 버전 목록은 구독과 시점에 따라 더 길게 나옵니다. 아래에 없는 줄이 더 있어도 필요한 항목이 보이면 됩니다.
 
 ```text
-=== roles (incl. inherited)
 Storage Account Contributor @ /subscriptions/<subscription-id>
 Foundry Account Owner @ /subscriptions/<subscription-id>
 Owner @ /providers/Microsoft.Management/managementGroups/<mg>
-=== quota koreacentral
 cores: 2/100
 standardDASv5Family: 0/100
 standardDDSv5Family: 0/100
-=== model gpt-oss-120b
 gpt-oss-120b v1 kind=AIServices skus=GlobalStandard,DeveloperTier
 gpt-oss-120b v4 kind=AIServices skus=GlobalStandard,DeveloperTier
-=== AKS versions
 1.37 patches=1.37.0,1.37.1
 1.36 patches=1.36.0,1.36.1,1.36.2,1.36.3,1.36.4,1.36.5
-=== SKU restrictions
 Standard_D8as_v5 restrictions=0
 Standard_D4ds_v5 restrictions=0
 ```

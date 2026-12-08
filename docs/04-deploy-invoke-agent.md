@@ -333,6 +333,8 @@ You asked me to remember the test word **ORCHID**.
 
 `$sid`(`<session-id>`)를 적어 두세요. 7)의 로그 조회에 씁니다. 시간 값은 이번 한 번의 관찰이며 성능 보장치가 아닙니다.
 
+모델 답에 cp949에 없는 문자(예: em dash `—`)가 들어가면 `az rest`가 `WARNING: Unable to encode the output with cp949 encoding. Unsupported characters are discarded.`를 출력하고 그 문자를 빼고 보여 줍니다(2026-12-08 재검증에서 `Acknowledgedtest word noted: ORCHID.`). 표시 문제일 뿐 호출은 성공한 것입니다. 한글이나 특수 문자를 온전히 보려면 [05장 5)](05-build-agent-framework-agent.md#5-호출과-도구-호출-확인)처럼 `Invoke-RestMethod`로 호출합니다.
+
 ### 6) 세션 Pod 확인
 
 👁️ **설명**

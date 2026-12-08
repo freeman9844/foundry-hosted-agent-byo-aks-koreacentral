@@ -124,7 +124,7 @@ $wlId    = az identity show -g $rg -n $wlMi   --query id -o tsv 2>$null
 $wlPid   = az identity show -g $rg -n $wlMi   --query principalId -o tsv 2>$null
 $stId    = az storage account show -g $rg -n $st --query id -o tsv 2>$null
 $acctId  = az cognitiveservices account show -g $rg -n $acct --query id -o tsv 2>$null
-$projNs  = kubectl get ns -l foundry.ai/hosted-agent-project=true -o jsonpath='{.items[0].metadata.name}'
+$projNs  = kubectl get ns -l foundry.ai/hosted-agent-project=true -o jsonpath='{.items[0].metadata.name}' 2>$null
 # 클러스터 접속과 노드 Ready 상태를 확인
 kubectl get nodes
 ```
@@ -552,7 +552,7 @@ foundry-project-2b034aa4eae0651d06303585-6b14d7f51672-64ffkpsfj   1/1     Runnin
 
 - `foundry-system`은 4)의 계정 생성 중에, `foundry-byoaks-krc-<id>`는 5)의 프로젝트 생성 직후에 생겼습니다. 이 이름이 `<project-namespace>`(`$projNs`)입니다.
 - `foundry-system`에 Deployment 6개와 DaemonSet 4개가 생겼고 모두 Ready입니다. DaemonSet은 `agents.ai.azure.com/sandbox-node=true`와 `kubernetes.azure.com/kata-vm-isolation=true` 레이블이 **모두** 있는 sandbox 노드에만 배치됩니다.
-- 프로젝트 namespace에는 프로젝트 텔레메트리 수집기 Pod 1개가 먼저 떠 있습니다. `agents.ai.azure.com` 그룹의 CRD `sandboxtemplates.agents.ai.azure.com`도 추가됐습니다.
+- 프로젝트 namespace에는 프로젝트 텔레메트리 수집기 Pod 1개가 먼저 떠 있습니다. 5) 직후 바로 실행하면 수집기 Pod가 아직 없어 `No resources found in <project-namespace> namespace.`가 나올 수 있습니다(2026-12-08 재검증에서 namespace 생성 38초 시점). 1분쯤 뒤 `kubectl get pods -n $projNs`를 다시 실행하면 보입니다. `agents.ai.azure.com` 그룹의 CRD `sandboxtemplates.agents.ai.azure.com`도 추가됐습니다.
 
 ### 7) ACR과 모니터링 준비
 
@@ -694,6 +694,10 @@ foundry-sandbox-egress-partial               agents.ai.azure.com/traffic-inspect
 | `foundry-sandbox-egress-partial` | `agents.ai.azure.com/traffic-inspection=Partial` sandbox Pod |
 | `foundry-project-<id>` | 프로젝트 텔레메트리 수집기 |
 | `foundry-p-<id>-otlp-egress` | 텔레메트리가 켜진 sandbox Pod의 OTLP 전송 |
+
+⚠️ **주의**
+
+8)까지 쉬지 않고 진행하면 `foundry-p-<id>-otlp-egress`가 아직 없어 정책이 4개만 보일 수 있습니다. 2026-12-08 재검증에서는 프로젝트 정책(`foundry-project-<id>`)보다 약 30초 늦게 생겼습니다. 잠시 뒤 다시 조회하면 5개가 됩니다.
 
 ## 완료 체크포인트
 

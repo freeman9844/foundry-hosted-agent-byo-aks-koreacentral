@@ -133,24 +133,26 @@ az cognitiveservices account purge -l $loc -g $rg -n $acct
 
 📋 **예상 출력**
 
-2026-12-07 실제 출력입니다. 목록은 03장에서 만든 리소스와 일치하고, App Insights가 자동으로 만든 `Failure Anomalies` 경고 규칙이 하나 더 보입니다. `az group delete`와 `purge`는 성공하면 아무것도 출력하지 않습니다. 두 명령에 합쳐서 **7분 31초**가 걸렸습니다.
+2026-12-08 실제 출력(가림 처리)입니다. 목록은 03장에서 만든 리소스(Blob private endpoint, 네트워크 인터페이스, 사설 DNS 영역과 VNet 링크 포함)와 일치하고, App Insights가 자동으로 만든 `Failure Anomalies` 경고 규칙이 하나 더 보입니다. AKS VNet은 노드 리소스 그룹(`MC_*`)에 있어 이 목록에 보이지 않습니다. `az group delete`와 `purge`는 성공하면 아무것도 출력하지 않습니다. 목록 확인을 포함해 이 블록 전체에 **8분 35초**가 걸렸습니다.
 
 ```text
-name                                   type
-----                                   ----
-Failure Anomalies - appi-byoaks-<suffix> microsoft.alertsmanagement/smartDetectorAlertRules
-cog-byoaks-<suffix>                    Microsoft.CognitiveServices/accounts
-cog-byoaks-<suffix>/byoaks-krc         Microsoft.CognitiveServices/accounts/projects
-crbyoaks<suffix>                       Microsoft.ContainerRegistry/registries
-aks-foundry-byoaks-krc                 Microsoft.ContainerService/managedClusters
-appi-byoaks-<suffix>                   Microsoft.Insights/components
-id-byoaks-<suffix>-hosting             Microsoft.ManagedIdentity/userAssignedIdentities
-id-byoaks-<suffix>-workload            Microsoft.ManagedIdentity/userAssignedIdentities
-log-byoaks-<suffix>                    Microsoft.OperationalInsights/workspaces
-stbyoaks<suffix>                       Microsoft.Storage/storageAccounts
+name                                                         type
+----                                                         ----
+Failure Anomalies - appi-byoaks-<suffix>                     microsoft.alertsmanagement/smartDetectorAlertRules
+cog-byoaks-<suffix>                                          Microsoft.CognitiveServices/accounts
+cog-byoaks-<suffix>/byoaks-krc                               Microsoft.CognitiveServices/accounts/projects
+crbyoaks<suffix>                                             Microsoft.ContainerRegistry/registries
+aks-foundry-byoaks-krc                                       Microsoft.ContainerService/managedClusters
+appi-byoaks-<suffix>                                         Microsoft.Insights/components
+id-byoaks-<suffix>-hosting                                   Microsoft.ManagedIdentity/userAssignedIdentities
+id-byoaks-<suffix>-workload                                  Microsoft.ManagedIdentity/userAssignedIdentities
+pe-stbyoaks<suffix>-blob.nic.<guid>                          Microsoft.Network/networkInterfaces
+privatelink.blob.core.windows.net                            Microsoft.Network/privateDnsZones
+privatelink.blob.core.windows.net/link-aks-vnet              Microsoft.Network/privateDnsZones/virtualNetworkLinks
+pe-stbyoaks<suffix>-blob                                     Microsoft.Network/privateEndpoints
+log-byoaks-<suffix>                                          Microsoft.OperationalInsights/workspaces
+stbyoaks<suffix>                                             Microsoft.Storage/storageAccounts
 ```
-
-위 목록은 Blob private endpoint를 03장 2)로 옮기기 전에 얻은 것입니다. 지금 순서대로 진행했다면 private endpoint, 네트워크 인터페이스, 사설 DNS 영역과 VNet 링크도 목록에 보이며 함께 삭제됩니다.
 
 ### 3) 남은 리소스 확인
 
@@ -183,14 +185,14 @@ false
 
 👁️ **설명**
 
-`$repo\.azure`에는 kubeconfig(클러스터 접속 정보)와 접미사 파일이, `work\sample`에는 04장 8)에서 만든 azd 환경 파일이 남아 있습니다. 클러스터가 삭제되었으니 더 쓸 일이 없습니다.
+`$repo\.azure`에는 kubeconfig(클러스터 접속 정보), 접미사 파일, 06장 2)의 egress 정책 파일이, `work\sample`에는 04장 8)에서 만든 azd 환경 파일이 남아 있습니다. 클러스터가 삭제되었으니 더 쓸 일이 없습니다.
 
 🟢 **실행**
 
 ```powershell
-# 저장소 루트로 돌아와 실습 kubeconfig, 접미사 파일, 클론한 샘플 폴더 삭제
+# 저장소 루트로 돌아와 실습 kubeconfig, 접미사 파일, egress 정책 파일, 클론한 샘플 폴더 삭제
 Set-Location $repo
-Remove-Item "$repo\.azure\kubeconfig", "$repo\.azure\suffix.txt" -ErrorAction SilentlyContinue
+Remove-Item "$repo\.azure\kubeconfig", "$repo\.azure\suffix.txt", "$repo\.azure\egress-audit.json" -ErrorAction SilentlyContinue
 Remove-Item "$repo\work\sample" -Recurse -Force -ErrorAction SilentlyContinue
 # 이 셸에 설정한 실습용 환경 변수 제거
 Remove-Item Env:\KUBECONFIG, Env:\AZD_ALPHA_ENABLE_AGENTS_BYO_AKS -ErrorAction SilentlyContinue
@@ -214,7 +216,7 @@ False
 - `az group delete -n $rg --yes`와 `az cognitiveservices account purge`가 오류 없이 끝났다.
 - `az group exists -n $rg`가 `false`다.
 - `MC_rg-foundry-byoaks-krc-<suffix>_*` 리소스 그룹과 soft-delete된 Foundry 계정이 0개다.
-- 로컬 kubeconfig, 접미사 파일, `work\sample`을 지웠다.
+- 로컬 kubeconfig, 접미사 파일, egress 정책 파일, `work\sample`을 지웠다.
 ## 트러블슈팅
 
 실습 전체에서 실제로 겪은 문제를 모았습니다.
