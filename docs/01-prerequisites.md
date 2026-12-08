@@ -52,7 +52,7 @@ BYO AKS는 preview 기능이라 `azd`와 확장 버전 차이가 그대로 동�
 | 도구 | 검증 버전 | 비고 |
 | --- | --- | --- |
 | PowerShell | 7.x (Windows) | 가이드의 모든 명령 기준 |
-| Azure CLI (`az`) | 2.94.0 | 03장의 `az cognitiveservices account create --agent-hosting-*` 옵션이 이 버전에 들어 있음. `aks-preview` 22.0.0b17, `application-insights` 1.2.3 확장 |
+| Azure CLI (`az`) | 2.94.0 | 03장의 `az cognitiveservices account create --agent-hosting-*` 옵션이 이 버전에 들어 있음. `aks-preview` 22.0.0b17, `application-insights` 1.2.3, `k8s-extension` 1.9.5 확장 |
 | Azure Developer CLI (`azd`) | 1.40.1 | `microsoft.foundry` 확장 번들 1.3.0 |
 | azd 확장 `azure.ai.agents` | 1.3.0 | `azd ai agent ...` 명령 |
 | azd 확장 `azure.ai.projects` | 1.1.2 | 04장 8)의 azd 환경과 06장의 `azd deploy`·`azd ai agent`에서 사용 |
@@ -67,6 +67,8 @@ winget upgrade --id Microsoft.Azd --silent --accept-package-agreements --accept-
 # Kata 런타임 등 AKS preview 옵션과 App Insights 조회 명령을 쓰기 위한 az 확장
 az extension add --name aks-preview --upgrade --only-show-errors
 az extension add --name application-insights --upgrade --only-show-errors
+# 03장에서 클러스터에 설치된 Foundry 확장(az k8s-extension list)을 조회하기 위한 az 확장
+az extension add --name k8s-extension --upgrade --only-show-errors
 # 호스티드 에이전트 배포용 azd Foundry 확장을 설치하고 모든 확장을 최신으로 맞춤
 azd extension install microsoft.foundry --source azd
 azd extension upgrade --all
@@ -92,7 +94,7 @@ azd extension upgrade --all
 # azd 본체와 설치된 azd 확장 버전
 azd version
 azd extension list
-# az CLI 확장 버전(aks-preview, application-insights)
+# az CLI 확장 버전(aks-preview, application-insights, k8s-extension)
 az extension list -o table
 # kubectl 클라이언트와 Entra ID 인증용 kubelogin 버전
 kubectl version --client
@@ -101,7 +103,7 @@ kubelogin --version
 
 📋 **예상 출력**
 
-2026-12-05 실제 출력(발췌):
+2026-12-05 실제 출력(발췌, `k8s-extension` 줄은 2026-12-08 확인):
 
 ```text
 azd version 1.40.1 (commit e4ef7eb74dc701c7c39ac7e3a43609bdc628a092) (stable)
@@ -117,6 +119,7 @@ microsoft.foundry                Microsoft Foundry                       Up to d
 
 aks-preview          22.0.0b17
 application-insights 1.2.3
+k8s-extension        1.9.5
 
 Client Version: v1.37.2
 kubelogin version

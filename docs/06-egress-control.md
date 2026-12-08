@@ -73,6 +73,11 @@ $proj   = 'byoaks-krc'
 $appi   = "appi-byoaks-$suffix"
 $projEp = "https://$acct.services.ai.azure.com/api/projects/$proj"
 $projNs = kubectl get ns -l foundry.ai/hosted-agent-project=true -o jsonpath='{.items[0].metadata.name}'
+# 이 장에서 쓰는 namespace·에이전트 이름·RAI 정책 ARM 경로
+$ns      = $projNs
+$agent   = 'agent-framework-agent-basic-responses-byoaks'
+$sub     = az account show --query id -o tsv
+$raiBase = "https://management.azure.com/subscriptions/$sub/resourceGroups/$rg/providers/Microsoft.CognitiveServices/accounts/$acct/raiPolicies"
 # azd의 BYO AKS 에이전트 preview 기능 활성화
 $env:AZD_ALPHA_ENABLE_AGENTS_BYO_AKS = 'true'
 # azure.yaml이 있는 샘플 폴더로 이동해 04장 8)에서 만든 azd 환경 선택
@@ -85,6 +90,7 @@ kubectl get pods -n $projNs
 📋 **예상 출력**
 
 - 프로젝트 namespace에 `foundry-project-*` Pod와 `sbx-*` 세션 Pod가 보입니다. `sbx-*` Pod가 없으면 `azd ai agent invoke --new-session "hello"`로 새 세션을 만듭니다.
+- 3)부터 시작한다면 1)의 실행 블록을 먼저 다시 실행해 `Get-AgentPod` 함수와 `$probe`를 만듭니다.
 
 </details>
 
@@ -94,13 +100,23 @@ kubectl get pods -n $projNs
 
 세션 Pod의 `agent` 컨테이너 안에서 Python으로 두 주소를 호출합니다. `api.github.com`은 나중에 허용할 호스트, `example.com`은 허용 목록에 없는 호스트입니다. 프록시 관련 환경 변수도 함께 봅니다.
 
+Pod는 04장 에이전트의 세션 Pod만 고릅니다. 05장 `seoul-time-agent`의 Pod는 Python 경로가 달라 probe가 실패합니다. `$pod`가 비어 있으면 `work\sample`에서 `azd ai agent invoke --new-session "hello"`로 세션을 먼저 만듭니다.
+
 🟢 **실행**
 
 ```powershell
-# 프로젝트 namespace에서 가장 최근에 만들어진 sbx-* 세션 Pod 이름 선택
-$ns  = $projNs
-$pod = (kubectl get pods -n $ns --sort-by=.metadata.creationTimestamp -o name |
-    Where-Object { $_ -like 'pod/sbx-*' } | Select-Object -Last 1) -replace '^pod/', ''
+# 프로젝트 namespace에서 04장 에이전트의 sbx-* 세션 Pod 중 가장 최근 것 선택
+# (05장 seoul-time-agent의 Pod도 같은 namespace에 있으므로 annotation의 agent_name으로 거름)
+$ns    = $projNs
+$agent = 'agent-framework-agent-basic-responses-byoaks'
+function Get-AgentPod {
+    (kubectl get pods -n $ns -o json | ConvertFrom-Json).items |
+        Where-Object { $_.metadata.name -like 'sbx-*' -and
+            ($_.metadata.annotations.'agents.ai.azure.com/labels' | ConvertFrom-Json).agent_name -eq $agent } |
+        Sort-Object { $_.metadata.creationTimestamp } | Select-Object -Last 1 |
+        ForEach-Object { $_.metadata.name }
+}
+$pod = Get-AgentPod
 $pod
 # agent 컨테이너의 환경 변수 중 프록시·CA 번들 관련 항목만 필터링
 kubectl exec -n $ns $pod -c agent -- env |
@@ -292,7 +308,7 @@ sbx-8c50cc4bd7564db1863a60809a-b276d422ee9938cf8eed31facdb2cnfp   Partial
 sbx-06e962665fa842d29d34036350-df22d3d764ac5038b5c885ca172q95jq   Full
 ```
 
-정책 없는 버전 1의 세션 Pod는 `traffic-inspection: Partial`, egress 정책이 붙은 버전 2의 새 세션 Pod는 `Full`입니다.
+정책 없는 버전 1의 세션 Pod는 `traffic-inspection: Partial`, egress 정책이 붙은 버전 2의 새 세션 Pod는 `Full`입니다. 05장의 `seoul-time-agent` 세션 Pod가 남아 있으면 `Partial`로 함께 보입니다.
 
 👁️ **설명**
 
@@ -304,9 +320,8 @@ sbx-06e962665fa842d29d34036350-df22d3d764ac5038b5c885ca172q95jq   Full
 새 세션 Pod에서 1)의 probe를 다시 실행하고, 프록시 로그를 봅니다.
 
 ```powershell
-# 가장 최근 sbx-* 세션 Pod(egress 정책이 적용된 새 세션) 선택
-$pod = (kubectl get pods -n $ns --sort-by=.metadata.creationTimestamp -o name |
-    Where-Object { $_ -like 'pod/sbx-*' } | Select-Object -Last 1) -replace '^pod/', ''
+# 1)의 Get-AgentPod로 04장 에이전트의 가장 최근 세션 Pod(egress 정책이 적용된 새 세션) 선택
+$pod = Get-AgentPod
 # 1)의 probe를 다시 실행해 Audit 모드에서의 HTTP 결과 확인
 $probe | kubectl exec -i -n $ns $pod -c agent -- /app/user_agent/.venv/bin/python -
 # egress 프록시 로그에서 Audit 거부 요약(egress_policy_denied) 검색

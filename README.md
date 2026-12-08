@@ -1,9 +1,9 @@
 # Foundry Hosted Agent on your own AKS — Korea Central 실습 가이드
 
-> Microsoft Foundry의 **Hosted agent on your own AKS cluster (preview)**(BYO AKS)를 Foundry와 AKS 모두 **Korea Central**에 배포하고, 기본 배포·호출, Microsoft Agent Framework로 직접 만든 에이전트 배포, 에이전트 egress 통제를 약 2시간 35분 동안 직접 따라 하는 hands-on 가이드입니다. 같은 환경에서 추가로 확인한 Kata 격리, 세션 스냅샷, App Insights trace, 노드 스케일링 결과는 07장에 정리했습니다. 모든 📋 예상 출력은 2026-12-05(V5는 2026-12-06)에 실제로 실행한 결과(가림 처리)입니다. **실습 전용 Azure 구독의 Owner 권한**을 전제로 하며, 운영 구독이나 공유 클러스터에서는 재현하지 마세요.
+> Microsoft Foundry의 **Hosted agent on your own AKS cluster (preview)**(BYO AKS)를 Foundry와 AKS 모두 **Korea Central**에 배포하고, 기본 배포·호출, Microsoft Agent Framework로 직접 만든 에이전트 배포, 에이전트 egress 통제를 약 2시간 35분 동안 직접 따라 하는 hands-on 가이드입니다. 같은 환경에서 추가로 확인한 Kata 격리, 세션 스냅샷, App Insights trace, 노드 스케일링 결과는 07장에 정리했습니다. 모든 📋 예상 출력은 2026-12-05\~07에 실제로 실행한 결과(가림 처리)이며, 장별 실행 날짜는 각 장의 태그 범례에 있습니다. **실습 전용 Azure 구독의 Owner 권한**을 전제로 하며, 운영 구독이나 공유 클러스터에서는 재현하지 마세요.
 
 > [!IMPORTANT]
-> - BYO AKS는 **preview** 기능입니다. 동작과 명령은 바뀔 수 있습니다. 이 가이드는 2026-12-05 기준입니다.
+> - BYO AKS는 **preview** 기능입니다. 동작과 명령은 바뀔 수 있습니다. 이 가이드는 2026-12-05\~07 검증 기준입니다.
 > - 실습 중에는 AKS 노드 2대(system 1, sandbox 1)와 Foundry 모델 배포 등에 **비용이 발생**합니다. 끝나면 [07장의 정리](docs/07-troubleshooting-cleanup.md#2-리소스-그룹-삭제와-foundry-계정-purge)를 꼭 실행하세요.
 > - 에이전트 코드는 내 AKS에서 실행되지만, 에이전트 관리·호출 라우팅·대화 기록은 Foundry Agent Service(Korea Central 리소스)를 거칩니다. 모델은 `GlobalStandard` 배포를 사용했으므로 추론 처리 위치는 Korea Central로 한정되지 않습니다.
 
@@ -124,7 +124,7 @@ flowchart LR
 Set-Location <이 저장소를 클론한 경로>; $repo = (Get-Location).Path
 # 이 실습 전용 kubeconfig를 쓰고, 02장 2)에서 저장한 접미사로 리소스 그룹 이름 복구
 $env:KUBECONFIG = "$repo\.azure\kubeconfig"; $suffix = Get-Content "$repo\.azure\suffix.txt"; $rg = "rg-foundry-byoaks-krc-$suffix"
-# (06장) azd의 BYO AKS preview 기능을 켜고, 샘플 폴더에서 04장 8)에서 만든 azd 환경 선택
+# (06장) 04장 8)과 같이 azd의 BYO AKS preview 기능을 켜고, 샘플 폴더에서 04장 8)에서 만든 azd 환경 선택
 $env:AZD_ALPHA_ENABLE_AGENTS_BYO_AKS = 'true'
 Set-Location "$repo\work\sample"; azd env select "byoaks-$suffix"
 ```
@@ -171,7 +171,7 @@ Set-Location "$repo\work\sample"; azd env select "byoaks-$suffix"
 |------|------|
 | 🟢 **실행** | 직접 입력하거나 수행하는 단계 |
 | 👁️ **설명** | 왜 이 단계를 하는지 이해하기 위한 읽기 전용 안내 |
-| 📋 **예상 출력** | 2026-12-05(V5는 2026-12-06) 검증 때 실제로 나온 출력(가림 처리)이며, 결과를 비교하는 기준 |
+| 📋 **예상 출력** | 2026-12-05\~07 검증 때 실제로 나온 출력(가림 처리)이며, 결과를 비교하는 기준. 장별 날짜는 각 장의 범례 참고 |
 | ⚠️ **주의** | 비용, 순서, 권한, 해석 제한 안내 |
 
 ---
@@ -215,7 +215,7 @@ Invoke-Pester tests -Output Detailed
 
 | 항목 | 값 |
 | --- | --- |
-| 검증 날짜 | 2026-12-05 |
+| 검증 날짜 | 2026-12-05\~07 |
 | 리전 | Korea Central (Foundry, AKS, Storage, ACR, App Insights 모두) |
 | AKS | 1.36.3, Azure CNI Overlay, Azure RBAC, system `Standard_D4ds_v5` ×1, sandbox `Standard_D8as_v5` ×1 (AzureLinux3, Kata) |
 | 모델 | `gpt-oss-120b` v1, GlobalStandard, capacity 10 |

@@ -50,7 +50,7 @@
 
 👁️ **설명**
 
-같은 창을 계속 쓰면 건너뜁니다. 새 창에서는 `$repo`, kubeconfig 경로, 03장 변수, 이 모듈의 에이전트 변수를 다시 설정합니다.
+같은 창을 계속 쓰면 건너뜁니다. 새 창에서는 `$repo`, kubeconfig 경로, 03장 변수, 이 모듈의 에이전트·호출 변수를 다시 설정합니다.
 
 🟢 **실행**
 
@@ -72,9 +72,16 @@ $projNs = kubectl get ns -l foundry.ai/hosted-agent-project=true -o jsonpath='{.
 # 이 모듈의 에이전트 이름과 버전 API 주소
 $agent  = 'seoul-time-agent'
 $verUrl = "$projEp/agents/$agent/versions"
+$acctId = az cognitiveservices account show -g $rg -n $acct --query id -o tsv
 # 3)까지 진행했다면 가장 최근 버전 정보를 다시 조회해 $v에 저장
 $v = (az rest --method get --url "$($verUrl)?api-version=v1" --resource https://ai.azure.com -o json | ConvertFrom-Json).data |
   Sort-Object { [int]$_.version } | Select-Object -Last 1
+# 5)·6)에서 쓰는 Responses 주소, 토큰(약 1시간 유효), 호출 공통 인수
+$respUrl = "$projEp/agents/$agent/endpoint/protocols/openai/responses?api-version=v1"
+$tok = az account get-access-token --resource https://ai.azure.com --query accessToken -o tsv
+$irm = @{ Method = 'Post'; Uri = $respUrl; Headers = @{ Authorization = "Bearer $tok" }; ContentType = 'application/json; charset=utf-8' }
+# 6)만 다시 볼 때는 5)에서 출력된 세션 ID를 직접 넣음
+# $sid = '<session-id>'
 $projNs
 ```
 

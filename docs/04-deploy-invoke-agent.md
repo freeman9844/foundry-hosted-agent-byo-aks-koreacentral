@@ -421,6 +421,8 @@ curl: (28) Operation timed out after 20009 milliseconds with 28317 bytes receive
 🟢 **실행**
 
 ```powershell
+# azd의 BYO AKS 에이전트 preview 기능 활성화(06장의 azd deploy·invoke에도 필요, 새 창에서는 다시 설정)
+$env:AZD_ALPHA_ENABLE_AGENTS_BYO_AKS = 'true'
 # azure.yaml이 있는 샘플 폴더에서 azd 환경 생성(대화형 입력 없이)
 Set-Location "$repo\work\sample"
 azd env new "byoaks-$suffix" --subscription $sub --location $loc --no-prompt
