@@ -1,9 +1,9 @@
 # Foundry Hosted Agent on your own AKS — Korea Central 실습 가이드
 
-> Microsoft Foundry의 **Hosted agent on your own AKS cluster (preview)**(BYO AKS)를 Foundry와 AKS 모두 **Korea Central**에 배포하고, 기본 배포·호출, Microsoft Agent Framework로 직접 만든 에이전트 배포, 에이전트 egress 통제를 약 2시간 35분 동안 직접 따라 하는 hands-on 가이드입니다. 같은 환경에서 추가로 확인한 Kata 격리, 세션 스냅샷, App Insights trace, 노드 스케일링 결과는 07장에 정리했습니다. 모든 📋 예상 출력은 2026-12-05\~07에 실제로 실행한 결과(가림 처리)이며, 장별 실행 날짜는 각 장의 태그 범례에 있습니다. **실습 전용 Azure 구독의 Owner 권한**을 전제로 하며, 운영 구독이나 공유 클러스터에서는 재현하지 마세요.
+> Microsoft Foundry의 **Hosted agent on your own AKS cluster (preview)**(BYO AKS)를 Foundry와 AKS 모두 **Korea Central**에 배포하고, 기본 배포·호출, Microsoft Agent Framework로 직접 만든 에이전트 배포, 에이전트 egress 통제를 약 2시간 35분 동안 직접 따라 하는 hands-on 가이드입니다. 같은 환경에서 추가로 확인한 Kata 격리, 세션 스냅샷, App Insights trace, 노드 스케일링 결과는 07장에 정리했습니다. 모든 📋 예상 출력은 2026-12-05\~08에 실제로 실행한 결과(가림 처리)이며, 장별 실행 날짜는 각 장의 태그 범례에 있습니다. **실습 전용 Azure 구독의 Owner 권한**을 전제로 하며, 운영 구독이나 공유 클러스터에서는 재현하지 마세요.
 
 > [!IMPORTANT]
-> - BYO AKS는 **preview** 기능입니다. 동작과 명령은 바뀔 수 있습니다. 이 가이드는 2026-12-05\~07 검증 기준입니다.
+> - BYO AKS는 **preview** 기능입니다. 동작과 명령은 바뀔 수 있습니다. 이 가이드는 2026-12-05\~08 검증 기준입니다.
 > - 실습 중에는 AKS 노드 2대(system 1, sandbox 1)와 Foundry 모델 배포 등에 **비용이 발생**합니다. 끝나면 [07장의 정리](docs/07-troubleshooting-cleanup.md#2-리소스-그룹-삭제와-foundry-계정-purge)를 꼭 실행하세요.
 > - 에이전트 코드는 내 AKS에서 실행되지만, 에이전트 관리·호출 라우팅·대화 기록은 Foundry Agent Service(Korea Central 리소스)를 거칩니다. 모델은 `GlobalStandard` 배포를 사용했으므로 추론 처리 위치는 Korea Central로 한정되지 않습니다.
 
@@ -39,13 +39,14 @@ flowchart LR
         aid["agent instance identity<br/>(모델 호출)"]
     end
 
-    user -- "az CLI 생성 · az rest 배포/호출<br/>(06장은 azd)" --> acct
+    user -- "az CLI 생성 · az rest 배포/호출<br/>(04장 8)·06장은 azd)" --> acct
     acct -- "확장 설치 · 호출 라우팅" --> fs
     fs --> sbx
     sbx -- "chat/completions" --> model
     sbx -. "이미지 pull" .- acr
     fs -- "스냅샷 업로드/복원" --> pe --> st
-    sbx -. "trace" .-> appi
+    sbx -. "trace·log (OTLP)" .-> fs
+    fs -. "텔레메트리 수집기 경유" .-> appi
     hmi -. "Kubernetes Extension Contributor" .- aks
     wmi -. "Storage Blob Data Contributor" .- st
     aid -. "Cognitive Services OpenAI User" .- acct
@@ -64,7 +65,7 @@ flowchart LR
 | Agent Framework로 직접 만든 에이전트 (함수 도구 1개) | ✅ 성공 — 응답에 `function_call`(`get_seoul_time`)·`function_call_output`이 기록되고, 같은 세션의 후속 질문은 도구 없이 답함 (cold 12.9초 / warm 3.2초) | [05장](docs/05-build-agent-framework-agent.md) |
 | V1. Kata VM 격리 배치 | ✅ 통과 — 세션 Pod가 `kata-vm-isolation`으로 sandbox 노드에서 실행, guest 커널이 host와 다름 | [07장 1)](docs/07-troubleshooting-cleanup.md#추가-검증-결과-2026-12-05) |
 | V2. 세션 스냅샷·복원 | ✅ 통과 (03장의 Blob private endpoint 필요) — 유휴 900초 뒤 자동 일시 중지, 재개 시 `/home/session` 복원 | [07장 1)](docs/07-troubleshooting-cleanup.md#추가-검증-결과-2026-12-05) |
-| V3. App Insights 트레이스 | ✅ 통과 — `invoke_agent` request와 `chat gpt-oss-120b` dependency가 같은 trace에 연결 | [07장 1)](docs/07-troubleshooting-cleanup.md#추가-검증-결과-2026-12-05) |
+| V3. App Insights 트레이스 | ✅ 통과 — `invoke_agent` request와 `chat gpt-oss-120b` dependency가 같은 trace에 연결. 단, 텔레메트리 수집기가 약 10분마다 20\~30초 재시작되어 그 구간의 기록은 빠질 수 있음([05장 6)](docs/05-build-agent-framework-agent.md#6-세션-로그에서-도구-루프-확인)) | [07장 1)](docs/07-troubleshooting-cleanup.md#추가-검증-결과-2026-12-05) |
 | V4. sandbox 노드 풀 스케일링 | ✅ 통과 (주의사항 있음) — 확장 시 레이블·DaemonSet 자동, 축소 시 해당 노드의 활성 세션은 HTTP 503 | [07장 1)](docs/07-troubleshooting-cleanup.md#추가-검증-결과-2026-12-05) |
 | egress 통제 (Audit → Enforced) | ✅ 통과 — Audit은 허용 외 호출을 `AuditWouldDeny`로 기록, Enforced는 프록시가 HTTP 403으로 차단. 모델·텔레메트리 호스트도 직접 허용해야 함 | [06장](docs/06-egress-control.md) |
 
@@ -97,7 +98,7 @@ flowchart LR
 | 실습 전용 구독과 **Owner** 권한 | 역할 할당과 identity 생성이 필요합니다. Owner 대신 User Access Administrator + Contributor도 됩니다 |
 | Korea Central quota | `Standard_D4ds_v5` ×1(4 vCPU), `Standard_D8as_v5` ×1(8 vCPU) |
 | BYO AKS public preview | 별도 등록 절차는 없습니다. 다만 공개된 지원 리전 목록이 없어서, Korea Central 외 리전은 03장의 계정 생성 결과로 확인합니다 |
-| 도구 | Azure CLI 2.94.0 이상(`--agent-hosting-*` 옵션, `aks-preview`, `application-insights` 확장), azd(`azure.ai.agents`, `azure.ai.projects` 확장, 06장에서 사용), `kubectl`, `kubelogin`, `git`, Pester 5 이상. 버전은 01장에서 맞춥니다 |
+| 도구 | Azure CLI 2.94.0 이상(`--agent-hosting-*` 옵션, `aks-preview`, `application-insights` 확장), azd(`azure.ai.agents`, `azure.ai.projects` 확장, 04장 8)과 06장에서 사용), `kubectl`, `kubelogin`, `git`, Pester 5 이상. 버전은 01장에서 맞춥니다 |
 | 로그인 | `az login`과 `azd auth login`을 같은 계정으로 마칩니다 |
 
 ---
@@ -171,7 +172,7 @@ Set-Location "$repo\work\sample"; azd env select "byoaks-$suffix"
 |------|------|
 | 🟢 **실행** | 직접 입력하거나 수행하는 단계 |
 | 👁️ **설명** | 왜 이 단계를 하는지 이해하기 위한 읽기 전용 안내 |
-| 📋 **예상 출력** | 2026-12-05\~07 검증 때 실제로 나온 출력(가림 처리)이며, 결과를 비교하는 기준. 장별 날짜는 각 장의 범례 참고 |
+| 📋 **예상 출력** | 2026-12-05\~08 검증 때 실제로 나온 출력(가림 처리)이며, 결과를 비교하는 기준. 장별 날짜는 각 장의 범례 참고 |
 | ⚠️ **주의** | 비용, 순서, 권한, 해석 제한 안내 |
 
 ---
@@ -184,9 +185,9 @@ Set-Location "$repo\work\sample"; azd env select "byoaks-$suffix"
 | AKS 생성, 요구사항 검사, `kubectl` 권한(`Forbidden`)에서 막힌다 | [docs/02-provision-aks.md#트러블슈팅](docs/02-provision-aks.md#트러블슈팅) |
 | Foundry 계정 생성(`--agent-hosting-*`)이 실패하거나 클러스터에 Foundry 구성 요소가 보이지 않는다 | [docs/03-provision-foundry.md#트러블슈팅](docs/03-provision-foundry.md#트러블슈팅) |
 | 이미지 빌드, 버전 활성화, 모델 권한, 호출 출력이 기대와 다르다 | [docs/04-deploy-invoke-agent.md#트러블슈팅](docs/04-deploy-invoke-agent.md#트러블슈팅) |
-| 직접 만든 에이전트의 버전 실패, 모델 권한 오류, 도구 미호출, `az rest` 출력의 한글 깨짐(cp949) | [docs/05-build-agent-framework-agent.md#트러블슈팅](docs/05-build-agent-framework-agent.md#트러블슈팅) |
+| 직접 만든 에이전트의 버전 실패, 모델 권한 오류, 도구 미호출, `az rest` 출력의 한글 깨짐(cp949), 세션 로그의 `agents` traceback 경고 | [docs/05-build-agent-framework-agent.md#트러블슈팅](docs/05-build-agent-framework-agent.md#트러블슈팅) |
 | egress 정책 연결 실패, Audit 기록 없음, Enforced로 바꾼 뒤 `egress_policy_denied`(403) | [docs/06-egress-control.md#트러블슈팅](docs/06-egress-control.md#트러블슈팅) |
-| 스냅샷 초기화 실패(`Degraded`), trace 누락, 노드 축소 뒤 `HTTP 503`, 리소스 삭제·purge 등 실습 전체에서 겪은 문제 모음 | [docs/07-troubleshooting-cleanup.md#트러블슈팅](docs/07-troubleshooting-cleanup.md#트러블슈팅) |
+| 스냅샷 초기화 실패(`Degraded`), trace 누락, 세션 로그의 `:4318` 연결 거부, 노드 축소 뒤 `HTTP 503`, 리소스 삭제·purge 등 실습 전체에서 겪은 문제 모음 | [docs/07-troubleshooting-cleanup.md#트러블슈팅](docs/07-troubleshooting-cleanup.md#트러블슈팅) |
 
 ---
 
@@ -215,7 +216,7 @@ Invoke-Pester tests -Output Detailed
 
 | 항목 | 값 |
 | --- | --- |
-| 검증 날짜 | 2026-12-05\~07 |
+| 검증 날짜 | 2026-12-05\~08 |
 | 리전 | Korea Central (Foundry, AKS, Storage, ACR, App Insights 모두) |
 | AKS | 1.36.3, Azure CNI Overlay, Azure RBAC, system `Standard_D4ds_v5` ×1, sandbox `Standard_D8as_v5` ×1 (AzureLinux3, Kata) |
 | 모델 | `gpt-oss-120b` v1, GlobalStandard, capacity 10 |
