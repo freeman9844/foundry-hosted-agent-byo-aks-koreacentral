@@ -432,7 +432,10 @@ curl: (28) Operation timed out after 20017 milliseconds with 30648 bytes receive
 
 ⚠️ **주의**
 
-전체 로그에는 `foundry-p-<id>-otlp.foundry-system.svc.cluster.local:4318` 연결 거부(`Connection refused`) 경고와 `ModuleNotFoundError: No module named 'agents'` traceback도 보입니다. 04장 샘플에서도 똑같이 나오는 sandbox 시작 직후의 텔레메트리 수집기 연결 경고와 선택적 계측 모듈 메시지로, 호출 결과에는 영향이 없습니다.
+전체 로그(필터 없이 본 `$log`)에는 다음 두 메시지가 보일 수 있습니다. 둘 다 호출 결과에는 영향이 없습니다.
+
+- **`ModuleNotFoundError: No module named 'agents'` traceback (매번 나옴, 무시해도 됨)**: `azure-ai-agentserver-core`가 함께 설치하는 `microsoft-opentelemetry`가 OpenAI Agents SDK(`agents` 모듈)용 계측도 시도하는데, 이 샘플은 그 SDK를 쓰지 않으므로 건너뛰면서 WARNING과 traceback을 남깁니다. Agent Framework 계측은 그대로 동작합니다. 04장 샘플에서도 시작할 때마다 한 번 나옵니다.
+- **`foundry-p-<id>-otlp.foundry-system.svc.cluster.local:4318` 연결 거부(`Connection refused`, 가끔 나옴)**: 컨테이너의 OpenTelemetry exporter가 텔레메트리 수집기(`foundry-system`의 `foundry-user-telemetry` DaemonSet)에 연결하지 못했다는 뜻입니다. 2026-12-08 재검증에서는 클러스터에서 아무 작업을 하지 않아도 AKS 확장 관리자가 **약 10분마다** `foundry-hosted-agents` Helm 릴리스를 같은 버전으로 다시 적용했습니다. 그때마다 수집기 Pod가 두 번 재시작되어 **20\~30초 동안** 수집기 엔드포인트가 비었습니다. 이 구간과 겹친 세션에만 경고가 나오며, 같은 날 04장·05장 호출에서는 0건이었습니다. 겹친 구간의 trace·log 배치는 재시도 후 버려질 수 있습니다(`Failed to export logs batch`). App Insights에 그 시점 기록이 없으면 1\~2분 뒤 다시 호출해 확인합니다.
 
 ## 완료 체크포인트
 
