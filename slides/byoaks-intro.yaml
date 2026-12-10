@@ -1,6 +1,6 @@
 deck:
   title: Foundry Hosted Agent on your own AKS
-  theme: dark
+  theme: light
   level: L200
   mode: fit
   target_slides: 3

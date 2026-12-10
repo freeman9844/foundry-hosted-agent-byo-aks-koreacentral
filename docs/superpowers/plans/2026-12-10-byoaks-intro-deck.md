@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - 정확히 3장(표지·마무리 없음): `deck.mode: fit`, `deck.target_slides: 3`, `deck.story: off`. (내 판단: 사용자가 3장 구성을 지정)
-- `deck.level: L200`(처음 접하는 엔지니어, 구성 요소·동작 이해), `deck.theme: dark`(msdeck 기본). (내 판단)
+- `deck.level: L200`(처음 접하는 엔지니어, 구성 요소·동작 이해), `deck.theme: light`(흰 배경, 사용자 요청으로 dark에서 변경).
 - 한국어 본문, 제품명·API·리소스 이름은 영어 그대로.
 - 수치·주장은 공식 Learn 문서(2026-12-03 갱신)와 이 저장소 검증 결과(2026-12-05\~08, Korea Central)만 근거로 쓴다. 출처는 각 장 `source:`(발표자 노트)에 넣는다.
 - 민감 정보(구독·계정 이름, 접미사, GUID)는 넣지 않는다.
