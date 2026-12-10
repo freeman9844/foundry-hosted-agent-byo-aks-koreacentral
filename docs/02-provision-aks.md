@@ -256,7 +256,7 @@ AzureRbac  : True
 
 ⚠️ **주의**
 
-- 이 시점부터 System 노드 비용이 발생하고, 4)를 마치면 노드 2대(시간당 약 USD 0.70, [README 비용 개요](../README.md#비용-개요) 참고)가 됩니다. 실습을 중단할 때는 [07장 정리](07-troubleshooting-cleanup.md#2-리소스-그룹-삭제와-foundry-계정-purge)를 실행하세요.
+- 이 시점부터 System 노드 비용이 발생하고, 4)를 마치면 노드 2대(시간당 약 USD 0.70, [README 비용 개요](../README.md#비용-개요) 참고)가 됩니다. 실습을 중단할 때는 [07장 정리](07-troubleshooting-cleanup.md#1-리소스-그룹-삭제와-foundry-계정-purge)를 실행하세요.
 - SSH 경고는 System 풀의 SSH 서비스가 켜진다는 안내입니다. `--no-ssh-key`로 키를 넣지 않았으므로 이 실습에서는 그대로 둡니다. 운영 환경에서는 `--ssh-access disabled`를 함께 지정하는 것을 검토하세요(이 가이드에서는 검증하지 않음).
 - 터미널을 오래 붙잡아 두기 싫다면 `--no-wait`를 붙이고 `az aks wait -g $rg -n $aks --created`로 완료를 기다려도 됩니다.
 

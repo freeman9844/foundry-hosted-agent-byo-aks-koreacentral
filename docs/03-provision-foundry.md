@@ -668,5 +668,7 @@ foundry-sandbox-egress-partial               agents.ai.azure.com/traffic-inspect
 | 4)가 끝났는데 `foundry-system`이 없다 | `az k8s-extension list --cluster-type managedClusters -g $rg -c $aks -o table` | 확장이 `Creating`이면 기다리고, `Failed`면 3)의 hosting identity 역할을 확인합니다 |
 | 7)의 연결 생성이 `400`으로 실패한다 | `$appiConn` 값 | 연결 문자열이 비어 있지 않은지, `api-version=2025-06-01`인지 확인합니다 |
 | 04장 API 호출이 `403` | `az role assignment list --assignee $me --scope $acctId -o table` | 8)의 `Foundry User` 할당을 확인하고 1\~2분 뒤 다시 시도합니다 |
+| `foundry-controller` 로그에 `InitializeSnapshotStorage Outcome=Degraded`가 5분마다 반복되고 자동 일시 중지가 동작하지 않는다 | `kubectl logs -n foundry-system deploy/foundry-controller --since=10m \| Select-String InitializeSnapshotStorage` | 조직 정책으로 Storage 공용 접근이 막혀 클러스터의 Blob 호출이 403입니다. 2)의 Blob private endpoint와 `privatelink.blob.core.windows.net` DNS 영역 연결을 확인합니다. 다음 재시도에서 `Succeeded`가 됩니다 |
+| 내 PC에서 `az storage blob list`로 스냅샷 Blob을 조회하면 네트워크 규칙으로 차단된다 | `az storage account show -g $rg -n $st --query publicNetworkAccess` | `Disabled`면 의도된 동작입니다. 스냅샷 이벤트는 `foundry-controller` 로그로 확인합니다 |
 
 이전 모듈: [02. AKS 프로비저닝](./02-provision-aks.md) · 다음 모듈: [04. 에이전트 배포와 호출](./04-deploy-invoke-agent.md)

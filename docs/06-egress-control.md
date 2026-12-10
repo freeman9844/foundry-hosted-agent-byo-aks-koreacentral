@@ -397,5 +397,6 @@ $q = @(
 | `mode`를 `Enforced`로 바꾼 뒤 호출이 `egress_policy_denied`(HTTP 403) | 오류 본문의 `host`·`path`, 3)의 App Insights KQL | 4)의 필수 URL(모델 `/openai/*`)과 필요한 호스트를 허용 규칙에 추가하고 `--new-session`으로 다시 호출합니다 |
 | 정책을 바꿨는데 결과가 그대로다 | `kubectl get pod <sbx-pod> -n <project-namespace> -o jsonpath='{.metadata.labels}'` | 실행 중인 세션은 정책을 다시 읽지 않습니다. `--new-session`으로 새 세션을 만들고 템플릿 레이블의 버전 번호를 확인합니다 |
 | App Insights egress 결정 조회가 비어 있다 | KQL의 `ago(30m)` 범위 | 수집 지연이 있으니 2, 3분 뒤 다시 조회하고, 범위가 호출 시각을 포함하는지 확인합니다 |
+| App Insights `requests`에서 실패한 호출도 `resultCode=0`이다 | `requests`의 `duration`, 클라이언트가 받은 HTTP 상태 | 실패한 호출(예: 503)도 성공 코드로 기록됩니다. `resultCode`만 보지 말고 duration과 클라이언트 오류를 함께 확인합니다 |
 
-이전 모듈: [05. Microsoft Agent Framework로 나만의 에이전트 만들기](./05-build-agent-framework-agent.md) · 다음 모듈: [07. 회고, 트러블슈팅, 정리](./07-troubleshooting-cleanup.md)
+이전 모듈: [05. Microsoft Agent Framework로 나만의 에이전트 만들기](./05-build-agent-framework-agent.md) · 다음 모듈: [07. 리소스 정리](./07-troubleshooting-cleanup.md)

@@ -60,9 +60,21 @@ Describe 'README workshop layout' {
         $readmeLines[1] | Should -Match '^> '
     }
 
-    It 'has section <_>' -ForEach @('## 아키텍처', '## 검증 결과 요약', '## 학습 목표', '## 사전 요구사항', '## 모듈 목차', '## 시간표', '## 비용 개요', '## 태그 범례', '## 트러블슈팅 색인', '## 참고 자료') {
+    It 'has section <_>' -ForEach @('## 아키텍처', '## 검증 결과 요약', '## 학습 목표', '## 사전 요구사항', '## 모듈 목차', '## 시간표', '## 비용 개요',     '## 태그 범례', '## 참고 자료') {
         $readme | Should -Match "(?m)^$([regex]::Escape($_))\s*$"
     }
+
+        It 'does not have the removed section <_>' -ForEach @('## 트러블슈팅 색인', '## 스크립트', '## 검증 환경') {
+            $readme | Should -Not -Match "(?m)^$([regex]::Escape($_))\s*$"
+        }
+
+        It 'groups the references by topic and covers the related official docs' {
+            $refs = [regex]::Match($readme, '(?s)\n## 참고 자료\s*\n(.*)$').Groups[1].Value
+            ([regex]::Matches($refs, '(?m)^### ')).Count | Should -BeGreaterOrEqual 4
+            foreach ($path in @('hosted-agent-own-aks-feature-availability', 'add-hosted-agent-guardrails', 'aks/use-pod-sandboxing', 'aks/workload-identity-overview', 'agent-framework/', 'foundry-hosted-agents-on-your-aks')) {
+                $refs | Should -BeLike "*$path*"
+            }
+        }
 
     It 'places the intro deck section right after the architecture section' {
         $headings = @([regex]::Matches($readme, '(?m)^## (.+?)\s*$') | ForEach-Object { $_.Groups[1].Value })
@@ -79,6 +91,14 @@ Describe 'README workshop layout' {
         $readme | Should -Not -Match '새 셸에서 상태 복구'
     }
 
+    It 'states the verification window as 2026-12-05~10' {
+        $readme | Should -BeLike '*이 가이드는 2026-12-05\~10 검증 기준입니다.*'
+    }
+
+    It 'does not list the removed V1~V4 extra verification results' {
+        $readme | Should -Not -Match '추가-검증-결과|(?m)^\| V[1-4]\. '
+    }
+
     It 'separates major sections with horizontal rules' {
         ([regex]::Matches($readme, '(?m)^---\s*$')).Count | Should -BeGreaterOrEqual 8
     }
@@ -91,6 +111,18 @@ Describe 'README workshop layout' {
 
     It 'contains the shared tag legend' {
         foreach ($row in $legendRows) { $readme | Should -BeLike "*$row*" }
+    }
+}
+
+Describe 'Cleanup module scope' {
+    BeforeAll {
+        $script:cleanup = Get-Content -Raw -Encoding utf8 (Join-Path $root 'docs\07-troubleshooting-cleanup.md')
+    }
+
+    It 'covers only resource cleanup' {
+        $cleanup | Should -Match '(?m)^# 07\. 리소스 정리\s*$'
+        $cleanup | Should -Match '(?m)^### 1\) 리소스 그룹 삭제와 Foundry 계정 purge\s*$'
+        $cleanup | Should -Not -Match '되짚기|추가 검증 결과|추가-검증-결과'
     }
 }
 

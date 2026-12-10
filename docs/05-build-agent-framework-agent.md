@@ -2,7 +2,7 @@
 
 > 04장은 공식 샘플을 그대로 배포했습니다. 이 모듈에서는 **Microsoft Agent Framework**로 함수 도구 하나(서울 현재 시각)를 가진 아주 작은 에이전트를 직접 작성하고, 04장과 같은 순서(`az acr build` → 버전 생성 → 모델 권한 → 호출)로 같은 BYO AKS 클러스터에 배포합니다. 마지막으로 응답과 세션 로그에서 모델이 도구를 호출한 흔적을 확인합니다.
 >
-> 공식 문서: [Deploy agents built with agent frameworks](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/framework-hosted-agents) · 참고 샘플: [foundry-samples `02-tools`](https://github.com/microsoft-foundry/foundry-samples/tree/main/samples/python/hosted-agents/agent-framework/responses/02-tools)
+> 공식 문서: [Foundry Hosted Agents (Agent Framework)](https://learn.microsoft.com/en-us/agent-framework/hosting/foundry-hosted-agent) · 참고 샘플: [foundry-samples `02-tools`](https://github.com/microsoft-foundry/foundry-samples/tree/main/samples/python/hosted-agents/agent-framework/responses/02-tools)
 
 
 ## 목표
@@ -414,5 +414,6 @@ curl: (28) Operation timed out after 20017 milliseconds with 30648 bytes receive
 | `az rest` 출력에서 한글이 사라지고 `Unable to encode the output with cp949 encoding` 경고가 뜬다 | 없음 | 5)처럼 `Invoke-RestMethod`로 호출합니다. 응답 자체는 정상입니다 |
 | 응답 `output`에 `function_call`이 없다 | `$r1.output \| Select-Object type, name` | 질문에 서울·한국 시각을 묻는 표현이 있는지 확인합니다. 도구 사용 여부는 모델이 결정합니다 |
 | 코드를 고쳐 다시 배포하려면 | `az acr repository show-tags -n $acr --repository $agent -o tsv` | 새 태그(`v2`)로 2)를 다시 빌드하고, 3)의 이미지를 바꿔 POST하면 버전 2가 생깁니다. 새 버전 응답의 `instance_identity`로 4)의 역할 할당이 있는지 확인합니다 |
+| 세션 로그에 `...-otlp.foundry-system.svc.cluster.local:4318 ... Connection refused`와 `Failed to export logs batch`가 나오고, 그 시점 텔레메트리가 App Insights에 없다 | `kubectl get ds foundry-user-telemetry -n foundry-system` | 텔레메트리 수집기가 재시작되는 20\~30초 동안 생깁니다(6)의 ⚠️ 주의 참고). 호출 결과에는 영향이 없고, 기록이 꼭 필요하면 1\~2분 뒤 다시 호출합니다 |
 
 이전 모듈: [04. 에이전트 배포와 호출](./04-deploy-invoke-agent.md) · 다음 모듈: [06. 에이전트 egress 통제](./06-egress-control.md)

@@ -311,7 +311,7 @@ foundry-project-2b034aa4eae0651d06303585-6b14d7f51672-64ffkpsfj   1/1     Runnin
 sbx-9bbfb1927b474949ab6b1f88e2-b8cabcce5b2ee86810defa3f37fhfsdq   3/3     Running   0          25s   10.244.1.132   aks-sandbox-<id>-vmss000000
 ```
 
-`sbx-*` Pod가 sandbox 노드에서 컨테이너 3개로 실행 중입니다. 이 Pod가 Kata VM 격리(RuntimeClass `kata-vm-isolation`)로 실행된다는 검증 결과는 [07장 1)](07-troubleshooting-cleanup.md#추가-검증-결과-2026-12-05)에 정리했습니다.
+`sbx-*` Pod가 sandbox 노드에서 컨테이너 3개로 실행 중입니다.
 
 ### 7) 세션 로그 스트림
 
@@ -475,5 +475,6 @@ Platform latency (cold): response headers 9822 ms
 | `curl`이 `(28) Operation timed out`으로 끝난다 | 없음 | 정상입니다. 로그 스트림은 열린 채 유지되므로 `--max-time`으로 끊습니다 |
 | `azd ai agent ...`가 `agent name could not be resolved` 등으로 실패한다 | `azd env get-values` | 8)의 환경 변수, 특히 `AGENT_..._NAME`, `_RESPONSES_ENDPOINT`, `_PROTOCOL_ENDPOINTS_VERSION`을 확인합니다 |
 | 출력 일부가 보이지 않는다 | `azd ai agent invoke ... *> invoke.log` | `\| Select-Object -First N`으로 자르면 azd 출력이 끊깁니다. 파일로 저장한 뒤 확인합니다 |
+| sandbox 노드를 줄인 뒤 기존 세션 ID로 호출하면 계속 `HTTP 503` (`upstream connect error ... remote connection failure`) | `kubectl logs -n foundry-system deploy/foundry-controller --since=10m \| Select-String 'BackendUnavailable\|OwnerLost'` | 제거된 노드의 세션 Pod는 다른 노드로 다시 만들어지지 않습니다. 새 세션으로 다시 호출하고, 노드를 줄이기 전에 cordon·drain하거나 세션이 유휴 상태가 된 뒤 줄입니다 |
 
 이전 모듈: [03. Foundry 프로비저닝](./03-provision-foundry.md) · 다음 모듈: [05. Microsoft Agent Framework로 나만의 에이전트 만들기](./05-build-agent-framework-agent.md)
