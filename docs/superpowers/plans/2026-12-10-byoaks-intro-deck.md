@@ -6,7 +6,7 @@
 
 **Architecture:** msdeck YAML 스펙 한 파일(`slides/byoaks-intro.yaml`)이 원본이고, `msdeck build --render --lint`로 PPTX·발표 스크립트·렌더 PNG를 만든다. 장표는 cards/table/diagram 블록과 Azure 아이콘으로 구성하고, 렌더 PNG로 시각 QA를 반복한다.
 
-**Tech Stack:** msdeck 0.11 CLI(`%USERPROFILE%\.msdeck\bin\msdeck.cmd`, 없으면 `C:\Users\jungwoonlee\.copilot\installed-plugins\msdeck\msdeck\bin\msdeck.cmd`), PowerShell 7, Pester(기존 문서 테스트).
+**Tech Stack:** msdeck 0.11 CLI(`%USERPROFILE%\.msdeck\bin\msdeck.cmd`, 없으면 `%USERPROFILE%\.copilot\installed-plugins\msdeck\msdeck\bin\msdeck.cmd`), PowerShell 7, Pester(기존 문서 테스트).
 
 **Spec:** `docs/superpowers/specs/2026-12-10-byoaks-intro-deck-design.md`
 
