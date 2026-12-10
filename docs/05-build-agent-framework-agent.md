@@ -19,7 +19,7 @@
 
 ## 시작 전 상태
 
-- [04. 에이전트 배포와 호출](04-deploy-invoke-agent.md)의 완료 체크포인트를 모두 통과했다.
+- [04. 에이전트 배포와 호출](04-deploy-invoke-agent.md)까지 마쳤다.
 - 03장 1)의 변수와 `$projEp`, `$projNs`가 이 셸에 있다(04장을 진행한 같은 창).
 - 이 저장소의 `samples\seoul-time-agent` 폴더가 있다(저장소에 포함).
 
@@ -30,7 +30,7 @@
 |------|------|
 | 🟢 **실행** | 직접 입력하거나 수행하는 단계 |
 | 👁️ **설명** | 왜 이 단계를 하는지 이해하기 위한 읽기 전용 안내 |
-| 📋 **예상 출력** | 2026-12-07 검증 때 실제로 나온 출력(가림 처리)이며, 결과를 비교하는 기준 |
+| 📋 **예상 출력** | 2026-12-07\~10 검증 때 실제로 나온 출력(가림 처리)이며, 결과를 비교하는 기준 |
 | ⚠️ **주의** | 비용, 순서, 권한, 해석 제한 안내 |
 
 
@@ -224,7 +224,7 @@ kubectl get sandboxtemplates -n $projNs
 
 📋 **예상 출력**
 
-2026-12-07 실제 출력(`IMAGE` 열의 긴 이미지 경로 일부 생략)입니다.
+2026-12-10 실제 출력입니다.
 
 ```text
 id      : seoul-time-agent:1
@@ -233,12 +233,11 @@ status  : creating
 
 <HH:mm:ss>  active
 NAME                                                        IMAGE                                                                      AGE
-tpl-agent-framework-ag-1-6386e0c793c9da132ce87cbe3c57c333   crbyoaks<suffix>.azurecr.io/agent-framework-agent-basic-responses-byoaks:v1    128m
-tpl-agent-framework-ag-2-8ee99202ff9a77ef421d542630174648   crbyoaks<suffix>.azurecr.io/agent-framework-agent-basic-responses-byoaks/...   59m
-tpl-seoul-time-agent-1-d4b9a3925e801257d8942f06f0ac9f27     crbyoaks<suffix>.azurecr.io/seoul-time-agent:v1                                24s
+tpl-agent-framework-ag-1-5cbf0dcfc3bfe5f241fbd5c2b9255b29   crbyoaks<suffix>.azurecr.io/agent-framework-agent-basic-responses-byoaks:v1   5m46s
+tpl-seoul-time-agent-1-89e3ffdde6914afe5e027445b0e72c64     crbyoaks<suffix>.azurecr.io/seoul-time-agent:v1                               11s
 ```
 
-- 버전 생성 응답까지 **18초**, 첫 상태 조회(5초 뒤)에서 바로 `active`였습니다. 시각과 `AGE`는 실행 시점에 따라 다릅니다.
+- 버전 생성 응답까지 **18초**(2026-12-07), 첫 상태 조회(5초 뒤)에서 바로 `active`였습니다. 시각과 `AGE`는 실행 시점에 따라 다릅니다.
 - 같은 프로젝트 namespace에 04장 에이전트의 템플릿과 이 모듈의 `tpl-seoul-time-agent-1-*`가 함께 있습니다. 에이전트가 여러 개여도 같은 클러스터·같은 namespace를 나눠 씁니다. 템플릿 개수와 `AGE`는 진행 이력에 따라 다릅니다.
 
 ### 4) 모델 권한 부여
@@ -388,21 +387,6 @@ curl: (28) Operation timed out after 20017 milliseconds with 30648 bytes receive
 
 - **`ModuleNotFoundError: No module named 'agents'` traceback (매번 나옴, 무시해도 됨)**: `azure-ai-agentserver-core`가 함께 설치하는 `microsoft-opentelemetry`가 OpenAI Agents SDK(`agents` 모듈)용 계측도 시도하는데, 이 샘플은 그 SDK를 쓰지 않으므로 건너뛰면서 WARNING과 traceback을 남깁니다. Agent Framework 계측은 그대로 동작합니다. 04장 샘플에서도 시작할 때마다 한 번 나옵니다.
 - **`foundry-p-<id>-otlp.foundry-system.svc.cluster.local:4318` 연결 거부(`Connection refused`, 가끔 나옴)**: 컨테이너의 OpenTelemetry exporter가 텔레메트리 수집기(`foundry-system`의 `foundry-user-telemetry` DaemonSet)에 연결하지 못했다는 뜻입니다. 2026-12-08 재검증에서는 클러스터에서 아무 작업을 하지 않아도 AKS 확장 관리자가 **약 10분마다** `foundry-hosted-agents` Helm 릴리스를 같은 버전으로 다시 적용했습니다. 그때마다 수집기 Pod가 두 번 재시작되어 **20\~30초 동안** 수집기 엔드포인트가 비었습니다. 이 구간과 겹친 세션에만 경고가 나오며, 같은 날 04장·05장 호출에서는 0건이었습니다. 겹친 구간의 trace·log 배치는 재시도 후 버려질 수 있습니다(`Failed to export logs batch`). App Insights에 그 시점 기록이 없으면 1\~2분 뒤 다시 호출해 확인합니다.
-
-## 완료 체크포인트
-
-| 항목 | 결과 | 걸린 시간 |
-| --- | --- | --- |
-| `az acr build` (파일 3개) | 성공 | 1분 14초 |
-| 에이전트 버전 생성 → `active` | 성공 | 18초 + 8초 |
-| 모델 권한(`Cognitive Services OpenAI User`) | 성공 | 할당 60초 뒤 첫 호출 성공 |
-| 도구 호출 (`get_seoul_time`) | 성공 | cold 12.9초 |
-| 멀티턴 (3시간 뒤) | 성공 | warm 3.2초 |
-
-- `seoul-time-agent` 버전 1의 `status`가 `active`다.
-- 첫 응답 `output`에 `function_call`(`get_seoul_time`)과 `function_call_output`이 있다.
-- 두 번째 응답이 첫 응답의 시각에 3시간을 더한 값을 답한다.
-- 다음 06장은 다시 04장의 에이전트(`agent-framework-agent-basic-responses-byoaks`)를 사용한다.
 
 ## 트러블슈팅
 

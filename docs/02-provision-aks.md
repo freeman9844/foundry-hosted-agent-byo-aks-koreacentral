@@ -21,7 +21,7 @@
 
 ## 시작 전 상태
 
-- [01. 사전 준비](01-prerequisites.md)의 완료 체크포인트를 모두 통과했다.
+- [01. 사전 준비](01-prerequisites.md)까지 마쳤다.
 - PowerShell 작업 폴더가 이 저장소 루트다.
 - 같은 구독을 여러 사람이 함께 써도 됩니다. 2)에서 리소스 그룹 이름 끝에 사용자별 임의 접미사(`rg-foundry-byoaks-krc-<suffix>`)를 붙여 서로 겹치지 않게 합니다.
 
@@ -32,7 +32,7 @@
 |------|------|
 | 🟢 **실행** | 직접 입력하거나 수행하는 단계 |
 | 👁️ **설명** | 왜 이 단계를 하는지 이해하기 위한 읽기 전용 안내 |
-| 📋 **예상 출력** | 2026-12-05\~06 검증 때 실제로 나온 출력(가림 처리)이며, 결과를 비교하는 기준 |
+| 📋 **예상 출력** | 2026-12-05\~10 검증 때 실제로 나온 출력(가림 처리)이며, 결과를 비교하는 기준 |
 | ⚠️ **주의** | 비용, 순서, 권한, 해석 제한 안내 |
 
 
@@ -331,7 +331,7 @@ OsSku           : AzureLinux
 WorkloadRuntime : KataVmIsolation
 SandboxLabel    : true
 SshAccess       : Disabled
-NodeImage       : AKSAzureLinux-V3katagen2-202611.13.0
+NodeImage       : AKSAzureLinux-V3katagen2-202611.27.0
 State           : Succeeded
 ```
 
@@ -387,12 +387,12 @@ WorkloadIdentity  True enabled                                        True
 SystemPool        True >= 1 System pool                               1
 SandboxPool       True User/AzureLinux/KataVmIsolation/count>=1/label sandbox: User/AzureLinux/KataVmIsolation/1/true
 ProvisioningState True cluster and sandbox pool Succeeded             Succeeded/Succeeded
-NodeImage         True katagen2 >= 202608.14.0                        AKSAzureLinux-V3katagen2-202611.13.0
+NodeImage         True katagen2 >= 202608.14.0                        AKSAzureLinux-V3katagen2-202611.27.0
 
 All BYO AKS requirement checks passed.
 ```
 
-11개 항목이 모두 통과했습니다. sandbox 노드 이미지는 `AKSAzureLinux-V3katagen2-202611.13.0`으로, 문서가 요구하는 `202608.14.0`보다 최신입니다.
+11개 항목이 모두 통과했습니다. sandbox 노드 이미지는 `AKSAzureLinux-V3katagen2-202611.27.0`으로, 문서가 요구하는 `202608.14.0`보다 최신입니다.
 
 ⚠️ **주의**
 
@@ -464,33 +464,26 @@ kubectl get node -l agents.ai.azure.com/sandbox-node=true --show-labels
 
 📋 **예상 출력**
 
-RuntimeClass 목록과 sandbox 노드 레이블(발췌)입니다.
+2026-12-10 실제 출력입니다. RuntimeClass 목록과 sandbox 노드 레이블(발췌)입니다.
 
 ```text
-NAME                HANDLER   AGE
-kata-vm-isolation   kata      8m23s
-runc                runc      8m23s
+NAME                   HANDLER   AGE
+kata-vm-isolation      kata      4m17s
+kata-vm-isolation-v2   kata-v2   103s
+runc                   runc      4m17s
 
 agents.ai.azure.com/sandbox-node=true
+kubernetes.azure.com/kata-vm-isolation-v2=true
 kubernetes.azure.com/kata-vm-isolation=true
-kubernetes.azure.com/node-image-version=AKSAzureLinux-V3katagen2-202611.13.0
+kubernetes.azure.com/node-image-version=AKSAzureLinux-V3katagen2-202611.27.0
 kubernetes.azure.com/os-sku-effective=AzureLinux3
 ```
 
-sandbox 노드에는 `agents.ai.azure.com/sandbox-node=true`와 `kubernetes.azure.com/kata-vm-isolation=true` 레이블이 붙어 있고, 클러스터에 `kata-vm-isolation` RuntimeClass(handler `kata`)가 생겼습니다. System 노드(Ubuntu 24.04)에는 두 레이블이 모두 없습니다.
+sandbox 노드에는 `agents.ai.azure.com/sandbox-node=true`와 `kubernetes.azure.com/kata-vm-isolation=true` 레이블이 붙어 있고, 클러스터에 `kata-vm-isolation` RuntimeClass(handler `kata`)가 생겼습니다. 2026-12-10 검증부터는 `kata-vm-isolation-v2` RuntimeClass(handler `kata-v2`)와 `kubernetes.azure.com/kata-vm-isolation-v2=true` 레이블도 함께 보입니다. AKS가 sandbox 노드에 추가로 만드는 것이라 따로 할 일은 없습니다. System 노드(Ubuntu 24.04)에는 sandbox 관련 레이블이 없습니다.
 
 ⚠️ **주의**
 
 이 시점에는 아직 `foundry-system` namespace가 없습니다. 03장에서 Foundry를 연결하면 생깁니다.
-
-## 완료 체크포인트
-
-- `work\sample`이 커밋 `7f7e4c3`이고, `$repo`가 저장소 루트를 가리킨다.
-- `az aks nodepool list`에서 `nodepool1`(System)과 `sandbox`(User)가 모두 `Succeeded`다.
-- sandbox 풀이 `AzureLinux`, `KataVmIsolation`, 레이블 `agents.ai.azure.com/sandbox-node=true`로 만들어졌다.
-- `Test-AksRequirements.ps1`이 `All BYO AKS requirement checks passed.`를 출력했다.
-- `kubectl get nodes`에서 System 노드 1대와 `SANDBOX-NODE=true`인 노드 1대가 Ready다.
-- `kata-vm-isolation` RuntimeClass가 있다.
 
 ## 트러블슈팅
 
@@ -499,7 +492,7 @@ sandbox 노드에는 `agents.ai.azure.com/sandbox-node=true`와 `kubernetes.azur
 | `kubectl get nodes`가 `Forbidden ... User does not have access to the resource in Azure` | `az role assignment list --scope $aksId --assignee $me -o table` | Azure RBAC 클러스터는 Owner라도 데이터 평면 역할이 필요합니다. 6)의 역할 할당 후 최대 약 4분 기다립니다 |
 | `kubectl`이 브라우저 로그인 창을 띄우거나 `devicecode`를 요구한다 | `kubectl config view --minify` | `kubelogin convert-kubeconfig -l azurecli`를 다시 실행해 Azure CLI 토큰을 쓰게 합니다 |
 | `kubectl`이 다른 클러스터를 가리킨다 | `$env:KUBECONFIG`, `kubectl config current-context` | `$env:KUBECONFIG = "$repo\.azure\kubeconfig"`를 다시 설정합니다 |
-| `Test-AksRequirements.ps1`에서 `NodeImage`가 False | `az aks nodepool show -g rg-foundry-byoaks-krc --cluster-name aks-foundry-byoaks-krc -n sandbox --query nodeImageVersion` | `az aks nodepool upgrade --node-image-only`로 sandbox 풀 노드 이미지를 올립니다 |
+| `Test-AksRequirements.ps1`에서 `NodeImage`가 False | `az aks nodepool show -g $rg --cluster-name $aks -n sandbox --query nodeImageVersion` | `az aks nodepool upgrade --node-image-only`로 sandbox 풀 노드 이미지를 올립니다 |
 | `az aks create`/`az aks nodepool add`가 SKU 제한(`SkuNotAvailable`)이나 quota 부족으로 실패한다 | `az vm list-skus -l koreacentral --size Standard_D8as_v5 -o table`, `az vm list-usage -l koreacentral -o table` | 2)의 VM 크기를 제한 없는 같은 사양 크기로 바꾸고, 01장 3)의 quota를 다시 확인합니다 |
 | `az aks nodepool add`가 `unrecognized arguments: --workload-runtime` 또는 `--ssh-access` | `az extension list -o table` | `az extension add --name aks-preview --upgrade`로 확장을 설치합니다 |
 

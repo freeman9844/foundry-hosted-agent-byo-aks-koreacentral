@@ -32,7 +32,7 @@
 |------|------|
 | 🟢 **실행** | 직접 입력하거나 수행하는 단계 |
 | 👁️ **설명** | 왜 이 단계를 하는지 이해하기 위한 읽기 전용 안내 |
-| 📋 **예상 출력** | 2026-12-05 검증 때 실제로 나온 출력(가림 처리)이며, 결과를 비교하는 기준 |
+| 📋 **예상 출력** | 2026-12-05\~10 검증 때 실제로 나온 출력(가림 처리)이며, 결과를 비교하는 기준 |
 | ⚠️ **주의** | 비용, 순서, 권한, 해석 제한 안내 |
 
 
@@ -53,7 +53,7 @@ BYO AKS는 preview 기능이라 `azd`와 확장 버전 차이가 그대로 동�
 | --- | --- | --- |
 | PowerShell | 7.x (Windows) | 가이드의 모든 명령 기준 |
 | Azure CLI (`az`) | 2.94.0 | 03장의 `az cognitiveservices account create --agent-hosting-*` 옵션이 이 버전에 들어 있음. `aks-preview` 22.0.0b17, `application-insights` 1.2.3, `k8s-extension` 1.9.5 확장 |
-| Azure Developer CLI (`azd`) | 1.40.1 | `microsoft.foundry` 확장 번들 1.3.0 |
+| Azure Developer CLI (`azd`) | 1.40.2 | `microsoft.foundry` 확장 번들 1.3.0 |
 | azd 확장 `azure.ai.agents` | 1.3.0 | `azd ai agent ...` 명령 |
 | azd 확장 `azure.ai.projects` | 1.1.2 | 04장 8)의 azd 환경과 06장의 `azd deploy`·`azd ai agent`에서 사용 |
 | `kubectl` | v1.37.2 | |
@@ -103,10 +103,10 @@ kubelogin --version
 
 📋 **예상 출력**
 
-2026-12-05 실제 출력(발췌, `k8s-extension` 줄은 2026-12-08 확인):
+2026-12-10 실제 출력(발췌):
 
 ```text
-azd version 1.40.1 (commit e4ef7eb74dc701c7c39ac7e3a43609bdc628a092) (stable)
+azd version 1.40.2 (commit 6ba5f20eb1f6ea74b0afe0c4e675b6a3ea522d4a) (stable)
 ID                               NAME                                    STATUS          INSTALLED   LATEST
 azure.ai.agents                  Foundry agents                          Up to date      1.3.0       1.3.0
 azure.ai.connections             Foundry Connections                     Up to date      1.0.2       1.0.2
@@ -169,19 +169,19 @@ foreach ($size in 'Standard_D8as_v5','Standard_D4ds_v5') {
 
 📋 **예상 출력**
 
-2026-12-05 실제 출력(가림 처리, 발췌)입니다. 역할·모델·AKS 버전 목록은 구독과 시점에 따라 더 길게 나옵니다. 아래에 없는 줄이 더 있어도 필요한 항목이 보이면 됩니다.
+2026-12-10 실제 출력(가림 처리, 발췌)입니다. 역할·모델·AKS 버전 목록은 구독과 시점에 따라 더 길게 나옵니다. 아래에 없는 줄이 더 있어도 필요한 항목이 보이면 됩니다.
 
 ```text
 Storage Account Contributor @ /subscriptions/<subscription-id>
 Foundry Account Owner @ /subscriptions/<subscription-id>
 Owner @ /providers/Microsoft.Management/managementGroups/<mg>
-cores: 2/100
+cores: 0/100
 standardDASv5Family: 0/100
 standardDDSv5Family: 0/100
 gpt-oss-120b v1 kind=AIServices skus=GlobalStandard,DeveloperTier
 gpt-oss-120b v4 kind=AIServices skus=GlobalStandard,DeveloperTier
-1.37 patches=1.37.0,1.37.1
-1.36 patches=1.36.0,1.36.1,1.36.2,1.36.3,1.36.4,1.36.5
+1.37 patches=1.37.0,1.37.1,1.37.2
+1.36 patches=1.36.0,1.36.1,1.36.2,1.36.3,1.36.4,1.36.5,1.36.6
 Standard_D8as_v5 restrictions=0
 Standard_D4ds_v5 restrictions=0
 ```
@@ -201,20 +201,13 @@ quota는 `standardDDSv5Family`에 4 vCPU(system 풀), `standardDASv5Family`에 8
 | 권한 | 역할 할당을 만들 수 있는 권한(Owner 또는 User Access Administrator + Contributor) | 관리 그룹에서 상속된 Owner | 성공 |
 | quota | System 풀 `Standard_D4ds_v5` ×1(4 vCPU), sandbox 풀 `Standard_D8as_v5` ×1(8 vCPU) | DDSv5 0/100, DASv5 0/100 | 성공 |
 | 모델 | 샘플 기본값 `gpt-oss-120b` v1 GlobalStandard | GlobalStandard, DeveloperTier 제공 | 성공 |
-| AKS 버전 | 문서 권장 `1.36.3` | 1.36.0\~1.36.5 지원 | 성공 |
+| AKS 버전 | 문서 권장 `1.36.3` | 1.36.0\~1.36.6 지원 | 성공 |
 | VM SKU | `Standard_D4ds_v5`, `Standard_D8as_v5` | 제한 없음 | 성공 |
 
 ⚠️ **주의**
 
 - **데이터 처리 위치:** Korea Central에서 `gpt-oss-120b`는 GlobalStandard와 DeveloperTier로만 제공되고, 리전 내 처리(Standard) SKU는 없습니다. 이 가이드는 샘플 기본값인 **GlobalStandard**를 쓰므로, Foundry 리소스와 AKS가 Korea Central에 있더라도 **모델 추론은 Korea Central 밖에서 처리될 수 있습니다.** 데이터 상주 요구사항이 있다면 리전 내 처리 SKU를 제공하는 모델로 바꿔야 합니다.
 - **Preview 범위:** BYO AKS는 public preview이며, Learn의 [사전 요구사항 문서](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/hosted-agent-own-aks-prerequisites)(2026-12-03 갱신)에는 구독 승인이나 별도 등록 절차가 없습니다. 이번 검증도 별도 등록 없이 Korea Central에서 성공했습니다. 샘플 README에 남아 있는 "preview가 승인된 구독·리전" 문구는 이전 단계의 안내로 보입니다. 다만 Learn에 지원 리전 목록이 따로 나와 있지 않으므로, 다른 리전은 03장의 Foundry 계정 생성 결과로 확인합니다.
-
-## 완료 체크포인트
-
-- `azd extension list`에서 `azure.ai.agents` 1.3.0 이상, `azure.ai.projects` 1.1.2 이상이 `Up to date`로 보인다.
-- 구독 또는 상위 범위에서 Owner(또는 User Access Administrator + Contributor)를 확인했다.
-- Korea Central에서 DASv5, DDSv5 quota 여유와 `gpt-oss-120b` GlobalStandard 제공을 확인했다.
-- 모델 추론이 Korea Central 밖에서 처리될 수 있다는 점을 설명할 수 있다.
 
 ## 트러블슈팅
 

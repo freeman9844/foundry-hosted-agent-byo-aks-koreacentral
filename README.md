@@ -1,6 +1,6 @@
 # Foundry Hosted Agent on your own AKS — Korea Central 실습 가이드
 
-> Microsoft Foundry의 **Hosted agent on your own AKS cluster (preview)**(BYO AKS)를 Foundry와 AKS 모두 **Korea Central**에 배포하고, 기본 배포·호출, Microsoft Agent Framework로 직접 만든 에이전트 배포, 에이전트 egress 통제를 약 2시간 35분 동안 직접 따라 하는 hands-on 가이드입니다. 모든 📋 예상 출력은 2026-12-05\~08에 실제로 실행한 결과(가림 처리)이며, 장별 실행 날짜는 각 장의 태그 범례에 있습니다. **실습 전용 Azure 구독의 Owner 권한**을 전제로 하며, 운영 구독이나 공유 클러스터에서는 재현하지 마세요.
+> Microsoft Foundry의 **Hosted agent on your own AKS cluster (preview)**(BYO AKS)를 Foundry와 AKS 모두 **Korea Central**에 배포하고, 기본 배포·호출, Microsoft Agent Framework로 직접 만든 에이전트 배포, 에이전트 egress 통제를 약 2시간 35분 동안 직접 따라 하는 hands-on 가이드입니다. 모든 📋 예상 출력은 2026-12-05\~10에 실제로 실행한 결과(가림 처리)이며, 장별 실행 날짜는 각 장의 태그 범례에 있습니다. **실습 전용 Azure 구독의 Owner 권한**을 전제로 하며, 운영 구독이나 공유 클러스터에서는 재현하지 마세요.
 
 > [!IMPORTANT]
 > - BYO AKS는 **preview** 기능입니다. 동작과 명령은 바뀔 수 있습니다. 이 가이드는 2026-12-05\~10 검증 기준입니다.
@@ -193,7 +193,7 @@ Set-Location "$repo\work\sample"; azd env select "byoaks-$suffix"
 |------|------|
 | 🟢 **실행** | 직접 입력하거나 수행하는 단계 |
 | 👁️ **설명** | 왜 이 단계를 하는지 이해하기 위한 읽기 전용 안내 |
-| 📋 **예상 출력** | 2026-12-05\~08 검증 때 실제로 나온 출력(가림 처리)이며, 결과를 비교하는 기준. 장별 날짜는 각 장의 범례 참고 |
+| 📋 **예상 출력** | 2026-12-05\~10 검증 때 실제로 나온 출력(가림 처리)이며, 결과를 비교하는 기준. 장별 날짜는 각 장의 범례 참고 |
 | ⚠️ **주의** | 비용, 순서, 권한, 해석 제한 안내 |
 
 ---

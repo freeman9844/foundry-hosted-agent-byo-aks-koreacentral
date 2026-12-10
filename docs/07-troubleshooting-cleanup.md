@@ -26,7 +26,7 @@
 |------|------|
 | 🟢 **실행** | 직접 입력하거나 수행하는 단계 |
 | 👁️ **설명** | 왜 이 단계를 하는지 이해하기 위한 읽기 전용 안내 |
-| 📋 **예상 출력** | 2026-12-07 검증 때 실제로 나온 출력(가림 처리)이며, 결과를 비교하는 기준 |
+| 📋 **예상 출력** | 2026-12-07\~10 검증 때 실제로 나온 출력(가림 처리)이며, 결과를 비교하는 기준 |
 | ⚠️ **주의** | 비용, 순서, 권한, 해석 제한 안내 |
 
 
@@ -61,7 +61,7 @@ az cognitiveservices account purge -l $loc -g $rg -n $acct
 
 📋 **예상 출력**
 
-2026-12-08 실제 출력(가림 처리)입니다. 목록은 03장에서 만든 리소스(Blob private endpoint, 네트워크 인터페이스, 사설 DNS 영역과 VNet 링크 포함)와 일치하고, App Insights가 자동으로 만든 `Failure Anomalies` 경고 규칙이 하나 더 보입니다. AKS VNet은 노드 리소스 그룹(`MC_*`)에 있어 이 목록에 보이지 않습니다. `az group delete`와 `purge`는 성공하면 아무것도 출력하지 않습니다. 목록 확인을 포함해 이 블록 전체에 **8분 35초**가 걸렸습니다.
+2026-12-10 실제 출력(가림 처리)입니다. 목록은 03장에서 만든 리소스(Blob private endpoint, 네트워크 인터페이스, 사설 DNS 영역과 VNet 링크 포함)와 일치하고, App Insights가 자동으로 만든 `Failure Anomalies` 경고 규칙이 하나 더 보입니다. AKS VNet은 노드 리소스 그룹(`MC_*`)에 있어 이 목록에 보이지 않습니다. `az group delete`와 `purge`는 성공하면 아무것도 출력하지 않습니다. 목록 확인을 포함해 이 블록 전체에 **10분 25초**가 걸렸습니다.
 
 ```text
 name                                                         type
@@ -138,13 +138,6 @@ False
 ⚠️ **주의**
 
 다시 실습하려면 [02장 1)](02-provision-aks.md#1-샘플-클론과-repo-지정)부터 시작합니다. 02장 2)에서 새 접미사가 만들어지므로 이전 실습과 이름이 겹치지 않습니다.
-
-## 완료 체크포인트
-
-- `az group delete -n $rg --yes`와 `az cognitiveservices account purge`가 오류 없이 끝났다.
-- `az group exists -n $rg`가 `false`다.
-- `MC_rg-foundry-byoaks-krc-<suffix>_*` 리소스 그룹과 soft-delete된 Foundry 계정이 0개다.
-- 로컬 kubeconfig, 접미사 파일, egress 정책 파일, `work\sample`을 지웠다.
 
 ## 트러블슈팅
 

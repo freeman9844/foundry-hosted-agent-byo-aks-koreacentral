@@ -20,7 +20,7 @@
 
 ## 시작 전 상태
 
-- [02. AKS 프로비저닝](02-provision-aks.md)의 완료 체크포인트를 모두 통과했다.
+- [02. AKS 프로비저닝](02-provision-aks.md)까지 마쳤다.
 - `$repo`가 저장소 루트를 가리키고, `$repo\.azure\suffix.txt`에 02장 2)의 접미사가 저장되어 있다.
 - `$env:KUBECONFIG`가 `$repo\.azure\kubeconfig`다.
 - 리소스 그룹에 역할을 할당할 수 있다(구독 Owner, 또는 Contributor + User Access Administrator).
@@ -646,16 +646,6 @@ foundry-sandbox-egress-partial               agents.ai.azure.com/traffic-inspect
 ⚠️ **주의**
 
 8)까지 쉬지 않고 진행하면 `foundry-p-<id>-otlp-egress`가 아직 없어 정책이 4개만 보일 수 있습니다. 2026-12-08 재검증에서는 프로젝트 정책(`foundry-project-<id>`)보다 약 30초 늦게 생겼습니다. 잠시 뒤 다시 조회하면 5개가 됩니다.
-
-## 완료 체크포인트
-
-- `az identity list`에 hosting/workload identity 2개가 있고, 3)의 역할 4개가 할당되어 있다.
-- 클러스터 안에서 Storage Blob 호스트가 사설 IP로 해석된다(2)의 `netcheck`).
-- Foundry 계정의 `agentHostingConfigurations`에 `hostingType: ManagedCluster`와 내 클러스터 ID가 있다.
-- `Microsoft.Foundry.HostedAgents` 확장이 `Succeeded`이고, workload identity에 federated credential 3개가 있다.
-- `foundry-system`의 Deployment 6개와 DaemonSet 4개가 Ready다.
-- 모델 배포 `gpt-oss-120b`와 프로젝트 `byoaks-krc`가 있고, 프로젝트 namespace(`$projNs`)가 생겼다.
-- ACR, App Insights 연결이 있고, 본인에게 `Foundry User`가 할당되어 있다.
 
 ## 트러블슈팅
 

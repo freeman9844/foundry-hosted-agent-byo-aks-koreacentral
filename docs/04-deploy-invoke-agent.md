@@ -21,7 +21,7 @@
 
 ## 시작 전 상태
 
-- [03. Foundry 프로비저닝](03-provision-foundry.md)의 완료 체크포인트를 모두 통과했다.
+- [03. Foundry 프로비저닝](03-provision-foundry.md)까지 마쳤다.
 - 03장 1)의 변수와 `$projEp`, `$projNs`가 이 셸에 있다(03장을 진행한 같은 창).
 - 본인에게 Foundry 계정 범위 `Foundry User`가 할당되어 있다(03장 8)).
 - 로컬에 Docker Desktop이 없어도 된다(ACR 원격 빌드).
@@ -33,7 +33,7 @@
 |------|------|
 | 🟢 **실행** | 직접 입력하거나 수행하는 단계 |
 | 👁️ **설명** | 왜 이 단계를 하는지 이해하기 위한 읽기 전용 안내 |
-| 📋 **예상 출력** | 2026-12-07 검증 때 실제로 나온 출력(가림 처리)이며, 결과를 비교하는 기준 |
+| 📋 **예상 출력** | 2026-12-07\~10 검증 때 실제로 나온 출력(가림 처리)이며, 결과를 비교하는 기준 |
 | ⚠️ **주의** | 비용, 순서, 권한, 해석 제한 안내 |
 
 
@@ -405,8 +405,15 @@ azd env set "$($pfx)_PROTOCOL_ENDPOINTS_VERSION" 1
 
 📋 **예상 출력**
 
+2026-12-10 실제 출력입니다.
+
 ```text
 New environment 'byoaks-<suffix>' was set as default
+WARNING: The behavior of this command has been altered by the following extension: aks-preview
+
+id                                             status
+--                                             ------
+agent-framework-agent-basic-responses-byoaks:1 active
 ```
 
 - 마지막 줄에는 2)에서 만든 버전의 `id`(`agent-framework-agent-basic-responses-byoaks:1`)와 `status`(`active`)가 보입니다. `azd`가 환경 값만으로 이 에이전트를 찾았다는 뜻입니다.
@@ -445,23 +452,6 @@ Platform latency (cold): response headers 9822 ms
 - 환경 값이 빠지면 `azd`가 다음과 같이 실패합니다. `_NAME`이 없으면 `agent name could not be resolved`, `_RESPONSES_ENDPOINT`가 없으면 `could not determine an invocable protocol`, `_PROTOCOL_ENDPOINTS_VERSION`이 없으면 `created by an older extension version`입니다.
 - 검증에서는 이 환경으로 `azd deploy agent-framework-agent-basic-responses-byoaks --no-prompt`도 성공했습니다(2분 15초, 버전 2 생성). `azd deploy`는 새 버전을 만들고 `_VERSION`을 갱신합니다.
 - `azd provision`은 실행하지 마세요. 이 환경에는 `azd`가 만들 리소스 정보가 없어서 새 리소스를 추가로 만들 수 있습니다.
-
-## 완료 체크포인트
-
-| 항목 | 결과 | 걸린 시간 |
-| --- | --- | --- |
-| `az acr build` (원격 빌드) | 성공 | 1분 11초 |
-| 에이전트 버전 생성 → `active` | 성공 | 42초 + 3초 |
-| 모델 권한(`Cognitive Services OpenAI User`) | 성공 | 할당 60초 뒤 첫 호출 성공 |
-| 멀티턴 호출 (ORCHID) | 성공 | cold 37.9초 / warm 4.3초 |
-| 세션 로그 스트림 | 성공 | |
-| `azd` 환경 구성과 `azd ai agent invoke` | 성공 | cold 12.2초 |
-
-- 에이전트 버전 1의 `status`가 `active`다.
-- 두 번째 호출 응답에 **ORCHID**가 들어 있다.
-- 프로젝트 namespace에 `sbx-*` Pod가 `Running`이다.
-- `$sid`(`<session-id>`)를 적어 두었다.
-- `azd ai agent show`가 버전 1을 `active`로 보여 준다.
 
 ## 트러블슈팅
 

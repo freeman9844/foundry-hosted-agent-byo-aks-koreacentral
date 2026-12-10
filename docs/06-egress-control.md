@@ -19,7 +19,7 @@
 
 ## 시작 전 상태
 
-- [04. 에이전트 배포와 호출](04-deploy-invoke-agent.md)의 완료 체크포인트를 모두 통과했고, 04장 8)에서 `azd` 환경을 만들었다.
+- [04. 에이전트 배포와 호출](04-deploy-invoke-agent.md)까지 마쳤고, 04장 8)에서 `azd` 환경을 만들었다.
 - 03·04장 변수(`$rg`, `$acct`, `$appi`, `$projEp`, `$projNs`)가 현재 셸에 있다(04·05장을 진행한 같은 창).
 - 이 장의 명령은 `$repo\work\sample`에서 실행합니다(`azd`가 `azure.yaml`을 찾아야 하므로).
 
@@ -30,7 +30,7 @@
 |------|------|
 | 🟢 **실행** | 직접 입력하거나 수행하는 단계 |
 | 👁️ **설명** | 왜 이 단계를 하는지 이해하기 위한 읽기 전용 안내 |
-| 📋 **예상 출력** | 2026-12-06 같은 구성으로 Korea Central에 배포한 환경에서 실제로 나온 출력(가림 처리)이며, 결과를 비교하는 기준. 계정 이름은 `<foundry-account>`로 가렸습니다 |
+| 📋 **예상 출력** | 2026-12-06\~10 같은 구성으로 Korea Central에 배포한 환경에서 실제로 나온 출력(가림 처리)이며, 결과를 비교하는 기준. 계정 이름은 `<foundry-account>`로 가렸습니다 |
 | ⚠️ **주의** | 비용, 순서, 권한, 해석 제한 안내 |
 
 
@@ -246,8 +246,10 @@ kubectl get pods -n $ns --sort-by=.metadata.creationTimestamp `
 
 📋 **예상 출력**
 
+2026-12-10 실제 출력(발췌)입니다. `rai_config`는 명령을 한 줄씩 실행했을 때의 표 형식입니다.
+
 ```text
-SUCCESS: Your application was deployed to Azure in 2 minutes 8 seconds.
+SUCCESS: Your application was deployed to Azure in 2 minutes 29 seconds.
 version 2
 
 rai_policy_name
@@ -257,12 +259,14 @@ rai_policy_name
 [agent-framework-agent-basic-responses-byoaks] EGRESS-AUDIT-OK
 
 NAME                                                              TRAFFIC-INSPECTION
-foundry-project-bc13ff5d3cc115bac643a1bd-28b0c0edc295-9ff9l89mr   <none>
-sbx-8c50cc4bd7564db1863a60809a-b276d422ee9938cf8eed31facdb2cnfp   Partial
-sbx-06e962665fa842d29d34036350-df22d3d764ac5038b5c885ca172q95jq   Full
+foundry-project-<id>-e16978e0bdfe-dd7cc279j                       <none>
+sbx-400d4cb7bee345bb9161d92655-299fd76752f0bcd51f86b50e5b627gkj   Partial
+sbx-34632778b67b4b32b4c0c53137-a0994ddc6e31412e907022780eavvxhm   Partial
+sbx-06e1dd14e87040abb21a09ef93-27eeeb5acfa0df7c848a899ddbepc5nq   Partial
+sbx-2eee83311df04daeb85e926a05-4f4929613de8acce59ca4f7c33ex8xxs   Full
 ```
 
-정책 없는 버전 1의 세션 Pod는 `traffic-inspection: Partial`, egress 정책이 붙은 버전 2의 새 세션 Pod는 `Full`입니다. 05장의 `seoul-time-agent` 세션 Pod가 남아 있으면 `Partial`로 함께 보입니다.
+정책 없는 버전 1의 세션 Pod는 `traffic-inspection: Partial`, egress 정책이 붙은 버전 2의 새 세션 Pod(맨 아래)는 `Full`입니다. 04장에서 연 세션과 05장의 `seoul-time-agent` 세션 Pod가 남아 있으면 `Partial`로 함께 보이므로, `Partial` Pod 개수는 진행 이력에 따라 다릅니다.
 
 👁️ **설명**
 
@@ -381,12 +385,6 @@ $q = @(
 - 이 목록은 이 샘플 에이전트에서 관측한 결과입니다. 플랫폼이 자동 허용하는 도메인은 바뀔 수 있으니, 에이전트 코드나 SDK 버전을 바꾸면 Audit 모드에서 3)의 KQL로 `AuditWouldDeny`를 다시 확인한 뒤 Enforced로 바꿉니다.
 - egress 정책이 붙은 세션은 TCP 80·443으로만 나갈 수 있습니다. OTLP collector(4318)나 DB 직접 연결(5432)처럼 다른 포트를 쓰는 호출은 허용 규칙과 관계없이 실패합니다.
 - 프록시가 HTTPS를 검사하므로 TLS 검증을 끄지 말고, 런타임이 넣어 주는 `SSL_CERT_FILE`·`REQUESTS_CA_BUNDLE` CA 번들을 사용합니다.
-
-## 완료 체크포인트
-
-- Audit 정책을 붙인 버전의 새 세션에서 `example.com`이 HTTP 200이고, App Insights에 `AuditWouldDeny`로 기록되었다.
-- Foundry 포털 **Guardrails**에서 `egress-audit`가 에이전트에 적용된 것이 보인다.
-- RAI 정책 `egress-audit`는 Foundry 계정의 하위 리소스라 07장에서 계정과 함께 삭제됩니다. egress 통제를 계속 쓰지 않으려면 `work\sample\azure.yaml`의 `policies`를 지우고 다시 배포합니다.
 
 ## 트러블슈팅
 

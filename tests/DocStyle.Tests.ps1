@@ -37,7 +37,7 @@ BeforeAll {
     }
 
     function Get-StepSections([string]$Text) {
-        $m = [regex]::Match($Text, '(?s)\n## 진행 순서\s*(.*?)\n## 완료 체크포인트')
+        $m = [regex]::Match($Text, '(?s)\n## 진행 순서\s*(.*?)\n## 트러블슈팅')
         if (-not $m.Success) { return @() }
         $body = $m.Groups[1].Value
         $heads = [regex]::Matches($body, '(?m)^(### \d+\) .+)$')
@@ -93,6 +93,7 @@ Describe 'README workshop layout' {
 
     It 'states the verification window as 2026-12-05~10' {
         $readme | Should -BeLike '*이 가이드는 2026-12-05\~10 검증 기준입니다.*'
+        $readme | Should -Not -Match '2026-12-05\\~08'
     }
 
     It 'does not list the removed V1~V4 extra verification results' {
@@ -139,7 +140,7 @@ Describe 'Module <Name> workshop layout' -ForEach $moduleCases {
     }
 
     It 'has the module sections in order' {
-        $order = '## 목표', '## 예상 소요 시간', '## 시작 전 상태', '## 태그 범례', '## 진행 순서', '## 완료 체크포인트', '## 트러블슈팅'
+        $order = '## 목표', '## 예상 소요 시간', '## 시작 전 상태', '## 태그 범례', '## 진행 순서', '## 트러블슈팅'
         $positions = foreach ($h in $order) { [regex]::Match($text, "(?m)^$([regex]::Escape($h))\s*$").Index }
         foreach ($h in $order) { $text | Should -Match "(?m)^$([regex]::Escape($h))\s*$" }
         $positions | Should -Be ($positions | Sort-Object)
@@ -152,6 +153,10 @@ Describe 'Module <Name> workshop layout' -ForEach $moduleCases {
     It 'has numbered steps starting at 1)' {
         $steps.Count | Should -BeGreaterThan 0
         $steps.Heading | Where-Object { $_ -like '### 1)*' } | Should -Not -BeNullOrEmpty
+    }
+
+    It 'has no completion checkpoint section or references to it' {
+        $text | Should -Not -Match '완료 체크포인트'
     }
 
     It 'has no optional new-shell restore section or references to it' {
