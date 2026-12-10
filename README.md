@@ -67,13 +67,13 @@ flowchart LR
 | V2. 세션 스냅샷·복원 | ✅ 통과 (03장의 Blob private endpoint 필요) — 유휴 900초 뒤 자동 일시 중지, 재개 시 `/home/session` 복원 | [07장 1)](docs/07-troubleshooting-cleanup.md#추가-검증-결과-2026-12-05) |
 | V3. App Insights 트레이스 | ✅ 통과 — `invoke_agent` request와 `chat gpt-oss-120b` dependency가 같은 trace에 연결. 단, 텔레메트리 수집기가 약 10분마다 20\~30초 재시작되어 그 구간의 기록은 빠질 수 있음([05장 6)](docs/05-build-agent-framework-agent.md#6-세션-로그에서-도구-루프-확인)) | [07장 1)](docs/07-troubleshooting-cleanup.md#추가-검증-결과-2026-12-05) |
 | V4. sandbox 노드 풀 스케일링 | ✅ 통과 (주의사항 있음) — 확장 시 레이블·DaemonSet 자동, 축소 시 해당 노드의 활성 세션은 HTTP 503 | [07장 1)](docs/07-troubleshooting-cleanup.md#추가-검증-결과-2026-12-05) |
-| egress 통제 (Audit → Enforced) | ✅ 통과 — Audit은 허용 외 호출을 `AuditWouldDeny`로 기록, Enforced는 프록시가 HTTP 403으로 차단. 모델·텔레메트리 호스트도 직접 허용해야 함 | [06장](docs/06-egress-control.md) |
+| egress 통제 (Audit → Enforced) | ✅ 통과 — Audit은 허용 외 호출을 `AuditWouldDeny`로 기록, Enforced는 프록시가 HTTP 403으로 차단. 모델 경로(`/openai/*`)는 직접 허용해야 응답이 나오고, 텔레메트리 호스트를 막으면 응답은 정상이지만 trace가 유실됨 | [06장](docs/06-egress-control.md) |
 
 가장 중요한 교훈 세 가지:
 
 1. **조직 정책으로 Storage 공용 접근이 막힌 구독이라면 Blob private endpoint를 직접 만들어야 세션 스냅샷이 동작합니다**([03장 2)](docs/03-provision-foundry.md#2-hosting-identity-workload-identity-storage와-blob-private-endpoint-생성)). 그렇지 않으면 컨트롤러가 `InitializeSnapshotStorage Outcome=Degraded`를 5분마다 남기고, 자동 일시 중지가 건너뛰어집니다.
 2. **sandbox 노드를 줄이면 그 노드에 있던 활성 세션은 사라집니다.** 축소 전에 drain하거나, 클라이언트가 503을 받으면 새 세션으로 재시도하도록 만드세요.
-3. **egress 정책을 Enforced로 바꾸면 에이전트의 모델 호출과 텔레메트리도 기본 Deny에 걸립니다.** 먼저 Audit으로 App Insights의 egress 결정 기록을 보고 필요한 호스트를 허용한 뒤 Enforced로 전환하세요.
+3. **egress 정책을 Enforced로 바꾸면 같은 Foundry 계정의 모델 호출도 기본 Deny에 걸려 에이전트 응답이 실패합니다.** 텔레메트리 호스트(App Insights 등)는 막혀도 응답은 나오지만 trace가 사라집니다. 먼저 Audit으로 App Insights의 egress 결정 기록을 보고 필요한 호스트를 허용한 뒤 Enforced로 전환하세요([06장 4)](docs/06-egress-control.md#4-특정-url만-허용할-때-반드시-열어야-할-url)).
 
 ---
 
@@ -125,7 +125,7 @@ flowchart LR
 Set-Location <이 저장소를 클론한 경로>; $repo = (Get-Location).Path
 # 이 실습 전용 kubeconfig를 쓰고, 02장 2)에서 저장한 접미사로 리소스 그룹 이름 복구
 $env:KUBECONFIG = "$repo\.azure\kubeconfig"; $suffix = Get-Content "$repo\.azure\suffix.txt"; $rg = "rg-foundry-byoaks-krc-$suffix"
-# (06장) 04장 8)과 같이 azd의 BYO AKS preview 기능을 켜고, 샘플 폴더에서 04장 8)에서 만든 azd 환경 선택
+# (04장 8) 이후에만) azd의 BYO AKS preview 기능을 켜고, 샘플 폴더에서 04장 8)에서 만든 azd 환경 선택. 그 전에는 아래 두 줄을 건너뜁니다
 $env:AZD_ALPHA_ENABLE_AGENTS_BYO_AKS = 'true'
 Set-Location "$repo\work\sample"; azd env select "byoaks-$suffix"
 ```
