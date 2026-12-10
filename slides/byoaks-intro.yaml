@@ -72,3 +72,34 @@ slides:
         icon: "fluent:warning"
         title: 고려사항
         text: "preview — fully managed와 일부 기능 차이 · 노드 축소 시 해당 노드의 활성 세션은 HTTP 503 · egress Enforced는 모델 경로(/openai/*) 허용 필수"
+  - layout: content
+    archetype: architecture
+    title: 구성 요소와 호출 흐름
+    subtitle: Foundry는 관리·라우팅을, 실행과 데이터는 내 구독에서
+    source: "이 저장소 README 아키텍처, docs/03 연결 구조, docs/06 egress 제어 (Korea Central 검증, 2026-12-05~08) · Microsoft Learn concepts: https://learn.microsoft.com/en-us/azure/foundry/agents/concepts/hosted-agent-own-aks"
+    blocks:
+      - type: diagram
+        layout: grid
+        groups:
+          - {id: fdy, label: "Foundry (Korea Central)", style: region, icon: "azure:ai-foundry"}
+          - {id: sub, label: "고객 구독 (Korea Central)", style: region}
+          - {id: aks, label: AKS 클러스터, style: boundary, parent: sub}
+          - {id: pool, label: sandbox 노드 풀, style: subnet, parent: aks}
+        nodes:
+          - {id: dev, label: 개발자·클라이언트, icon: "fluent:person", sub: "az · azd", pos: [1, 1]}
+          - {id: svc, label: Foundry Agent Service, icon: "azure:foundry-agent-service", sub: 계정·프로젝트, group: fdy, pos: [2, 1]}
+          - {id: model, label: Foundry Models, icon: "azure:foundry-models", sub: gpt-oss-120b, group: fdy, pos: [3, 1]}
+          - {id: fs, label: AKS, icon: "azure:kubernetes-services", sub: "foundry-system: router · controller · egress 프록시 · 수집기", group: aks, pos: [2, 2], w: 230}
+          - {id: sbx, label: 세션 Pod, icon: "fluent:cube", sub: "에이전트 컨테이너 · kata-vm-isolation", group: pool, pos: [3, 2], w: 230}
+          - {id: mi, label: Managed Identity, icon: "azure:managed-identities", sub: "hosting · workload<br>agent identity", group: sub, pos: [1, 3]}
+          - {id: st, label: Storage Account, icon: "azure:storage-accounts", sub: "세션 스냅샷 · Blob PE", step: "⑥ 스냅샷 저장", group: sub, pos: [2, 3]}
+          - {id: acr, label: Container Registry, icon: "azure:container-registries", sub: "에이전트 이미지 (pull)", group: sub, pos: [3, 3]}
+          - {id: appi, label: Application Insights, icon: "azure:application-insights", sub: "trace · log", group: sub, pos: [4, 3]}
+        edges:
+          - {from: dev, to: svc, label: "① 버전 생성 ② 호출"}
+          - {from: svc, to: fs, label: "③ 클러스터로 라우팅", exit: bottom, enter: top}
+          - {from: fs, to: sbx, label: "④ 세션 실행", exit: right, enter: left}
+          - {from: sbx, to: model, label: "⑤ 모델 호출 (egress 프록시)", exit: top, enter: bottom}
+          - {from: fs, to: st, exit: bottom, enter: top}
+          - {from: sbx, to: appi, label: "⑦ 텔레메트리 (수집기 경유)"}
+          - {from: acr, to: sbx, style: dashed, exit: top, enter: bottom}
