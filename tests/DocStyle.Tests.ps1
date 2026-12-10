@@ -64,6 +64,12 @@ Describe 'README workshop layout' {
         $readme | Should -Match "(?m)^$([regex]::Escape($_))\s*$"
     }
 
+    It 'places the intro deck section right after the architecture section' {
+        $headings = @([regex]::Matches($readme, '(?m)^## (.+?)\s*$') | ForEach-Object { $_.Groups[1].Value })
+        $headings.IndexOf('소개 장표') | Should -Be ($headings.IndexOf('아키텍처') + 1)
+        $readme | Should -Match '\]\(slides/byoaks-intro\.pptx\)'
+    }
+
     It 'separates major sections with horizontal rules' {
         ([regex]::Matches($readme, '(?m)^---\s*$')).Count | Should -BeGreaterOrEqual 8
     }

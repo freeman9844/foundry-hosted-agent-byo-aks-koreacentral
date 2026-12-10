@@ -56,6 +56,28 @@ flowchart LR
 
 ---
 
+## 소개 장표
+
+BYO AKS를 처음 접하는 엔지니어에게 개념을 설명할 때 쓰는 3장짜리 기술 장표입니다. 실습 전에 훑어보거나 팀 공유용으로 쓰세요.
+
+- 장표: [slides/byoaks-intro.pptx](slides/byoaks-intro.pptx) (편집 가능한 PowerPoint)
+- 발표 노트: [slides/byoaks-intro.script.md](slides/byoaks-intro.script.md) (약 5분 25초 분량)
+- 원본: [slides/byoaks-intro.yaml](slides/byoaks-intro.yaml) (msdeck으로 빌드)
+
+| # | 제목 | 내용 |
+| --- | --- | --- |
+| 1 | Hosted agent on your own AKS란? | Foundry가 맡는 관리·호출과 내 AKS가 맡는 실행, 공동 운영 모델 |
+| 2 | 왜 내 AKS에서 실행하나? | 기존 Kubernetes 거버넌스 경계, 고객이 관리하는 네트워크·ID·Storage·ACR, 기존 용량·정책·모니터링 관행, Foundry가 맡는 배포·호출·구성 요소 관리, preview 고려사항 |
+| 3 | 구성 요소와 호출 흐름 | Foundry, AKS(foundry-system, sandbox 노드 풀), 내 구독 리소스 사이의 ①\~⑦ 흐름 |
+
+![1장 — Hosted agent on your own AKS란?](slides/images/byoaks-intro-01.png)
+
+![2장 — 왜 내 AKS에서 실행하나?](slides/images/byoaks-intro-02.png)
+
+![3장 — 구성 요소와 호출 흐름](slides/images/byoaks-intro-03.png)
+
+---
+
 ## 검증 결과 요약
 
 | 항목 | 판정 | 근거 |
