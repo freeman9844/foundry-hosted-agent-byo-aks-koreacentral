@@ -46,41 +46,6 @@
 6. `kubectl` 권한을 받고 kubeconfig를 준비합니다.
 7. sandbox 노드 레이블과 RuntimeClass를 확인합니다.
 
-## 0. 새 셸에서 상태 복구 (선택)
-
-<details>
-<summary>02 진행 중에 새 PowerShell 창을 열었을 때 실행할 명령 보기</summary>
-
-👁️ **설명**
-
-같은 창을 계속 쓰면 건너뜁니다. 새 창에서는 `$repo`와 2)에서 정한 변수가 사라지므로 먼저 다시 설정합니다.
-
-🟢 **실행**
-
-```powershell
-# 저장소 루트로 이동하고 이후 명령의 기준 경로를 $repo에 저장
-Set-Location <이 저장소를 클론한 경로>
-$repo   = (Get-Location).Path
-# 2)에서 저장한 사용자별 접미사를 읽어 리소스 그룹 이름 복구
-$suffix = Get-Content "$repo\.azure\suffix.txt"
-# 2)에서 정한 공통 변수 복구(구독 ID, 리전, 리소스 이름, 버전, VM 크기)
-$sub    = az account show --query id -o tsv
-$loc    = 'koreacentral'
-$rg     = "rg-foundry-byoaks-krc-$suffix"
-$aks    = 'aks-foundry-byoaks-krc'
-$k8sVer = '1.36.3'
-$sysVm  = 'Standard_D4ds_v5'
-$sbxVm  = 'Standard_D8as_v5'
-# 6)에서 만든 전용 kubeconfig가 있으면 이 창의 kubectl이 쓰도록 지정
-if (Test-Path "$repo\.azure\kubeconfig") { $env:KUBECONFIG = "$repo\.azure\kubeconfig" }
-```
-
-📋 **예상 출력**
-
-- 출력은 없습니다. `$repo`가 저장소 루트 경로를 가리키고 `$rg`가 `rg-foundry-byoaks-krc-<suffix>`이면 됩니다.
-
-</details>
-
 ### 1) 샘플 클론과 `$repo` 지정
 
 👁️ **설명**
@@ -108,7 +73,7 @@ git -C work\sample log --oneline -1
 
 ⚠️ **주의**
 
-새 PowerShell 창을 열 때마다 저장소 루트에서 `$repo = (Get-Location).Path`를 다시 실행해야 합니다. 각 모듈의 `0. 새 셸에서 상태 복구`에 이 명령이 들어 있습니다.
+새 PowerShell 창을 열면 저장소 루트에서 `$repo = (Get-Location).Path`를 다시 실행해야 합니다. 02\~07장은 한 PowerShell 창에서 이어서 진행하는 것을 전제로 합니다.
 
 ### 2) 변수 설정과 버전·VM 크기 확인
 
@@ -159,8 +124,8 @@ rg-foundry-byoaks-krc-<suffix>
 
 ⚠️ **주의**
 
-- `$suffix`를 잃어버리면 이후 모듈에서 리소스를 찾지 못합니다. 값은 `.azure\suffix.txt`에 저장되고, 각 모듈의 `0. 새 셸에서 상태 복구`가 이 파일을 읽습니다.
-- 2)를 다시 실행하면 새 접미사가 만들어져 파일을 덮어씁니다. 이미 리소스를 만든 뒤라면 2)를 다시 실행하지 말고 0.의 복구 명령을 쓰세요.
+- `$suffix`를 잃어버리면 이후 모듈에서 리소스를 찾지 못합니다. 값은 `.azure\suffix.txt`에 저장되므로 새 창에서는 `$suffix = Get-Content "$repo\.azure\suffix.txt"`로 다시 읽습니다.
+- 2)를 다시 실행하면 새 접미사가 만들어져 파일을 덮어씁니다. 이미 리소스를 만든 뒤라면 2)를 다시 실행하지 말고 위 명령으로 저장된 값을 읽으세요.
 
 🟢 **실행**
 

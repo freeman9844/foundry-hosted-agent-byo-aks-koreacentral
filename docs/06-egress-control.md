@@ -20,7 +20,7 @@
 ## 시작 전 상태
 
 - [04. 에이전트 배포와 호출](04-deploy-invoke-agent.md)의 완료 체크포인트를 모두 통과했고, 04장 8)에서 `azd` 환경을 만들었다.
-- 03·04장 변수(`$rg`, `$acct`, `$appi`, `$projEp`, `$projNs`)가 현재 셸에 있다. 새 창이면 아래 0.으로 복구합니다.
+- 03·04장 변수(`$rg`, `$acct`, `$appi`, `$projEp`, `$projNs`)가 현재 셸에 있다(04·05장을 진행한 같은 창).
 - 이 장의 명령은 `$repo\work\sample`에서 실행합니다(`azd`가 `azure.yaml`을 찾아야 하므로).
 
 
@@ -47,52 +47,6 @@ sandbox 노드마다 `foundry-egress-proxy` DaemonSet이 떠 있습니다. 세�
 ⚠️ **주의**
 
 정책은 **세션이 시작될 때** 적용됩니다. 정책이나 에이전트 버전을 바꾼 뒤에는 항상 `--new-session`으로 새 세션을 만들어 확인합니다.
-
-## 0. 새 셸에서 상태 복구 (선택)
-
-<details>
-<summary>새 PowerShell 창에서 다시 시작할 때 실행할 명령 보기</summary>
-
-👁️ **설명**
-
-같은 창을 계속 쓰면 건너뜁니다. 새 창에서는 `$repo`, kubeconfig 경로, 03·04장 변수, preview flag, azd 환경 선택을 다시 맞춥니다.
-
-🟢 **실행**
-
-```powershell
-# 저장소 루트로 이동해 $repo 경로를 다시 지정
-Set-Location <이 저장소를 클론한 경로>
-$repo = (Get-Location).Path
-# 이 셸의 kubectl이 BYO AKS kubeconfig를 쓰도록 지정
-$env:KUBECONFIG = "$repo\.azure\kubeconfig"
-# 02장 2)에서 저장한 접미사로 03·04장 변수 복구
-$suffix = Get-Content "$repo\.azure\suffix.txt"
-$rg     = "rg-foundry-byoaks-krc-$suffix"
-$acct   = "cog-byoaks-$suffix"
-$proj   = 'byoaks-krc'
-$appi   = "appi-byoaks-$suffix"
-$projEp = "https://$acct.services.ai.azure.com/api/projects/$proj"
-$projNs = kubectl get ns -l foundry.ai/hosted-agent-project=true -o jsonpath='{.items[0].metadata.name}'
-# 이 장에서 쓰는 namespace·에이전트 이름·RAI 정책 ARM 경로
-$ns      = $projNs
-$agent   = 'agent-framework-agent-basic-responses-byoaks'
-$sub     = az account show --query id -o tsv
-$raiBase = "https://management.azure.com/subscriptions/$sub/resourceGroups/$rg/providers/Microsoft.CognitiveServices/accounts/$acct/raiPolicies"
-# azd의 BYO AKS 에이전트 preview 기능 활성화
-$env:AZD_ALPHA_ENABLE_AGENTS_BYO_AKS = 'true'
-# azure.yaml이 있는 샘플 폴더로 이동해 04장 8)에서 만든 azd 환경 선택
-Set-Location "$repo\work\sample"
-azd env select "byoaks-$suffix"
-# 프로젝트 Pod 상태 확인
-kubectl get pods -n $projNs
-```
-
-📋 **예상 출력**
-
-- 프로젝트 namespace에 `foundry-project-*` Pod와 `sbx-*` 세션 Pod가 보입니다. `sbx-*` Pod가 없으면 `azd ai agent invoke --new-session "hello"`로 새 세션을 만듭니다.
-- 3)부터 시작한다면 1)의 실행 블록을 먼저 다시 실행해 `Get-AgentPod` 함수와 `$probe`를 만듭니다.
-
-</details>
 
 ### 1) 기준선 — 정책 없이 외부 호출
 

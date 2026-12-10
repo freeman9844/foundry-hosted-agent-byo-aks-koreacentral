@@ -83,58 +83,6 @@ flowchart LR
 8. 본인에게 Foundry 데이터 평면 역할을 줍니다.
 9. 프로젝트 namespace의 NetworkPolicy를 확인합니다.
 
-## 0. 새 셸에서 상태 복구 (선택)
-
-<details>
-<summary>새 PowerShell 창에서 다시 시작할 때 실행할 명령 보기</summary>
-
-👁️ **설명**
-
-같은 창을 계속 쓰면 건너뜁니다. 새 창에서는 `$repo`, kubeconfig 경로와 1)·2)의 변수가 사라지므로 다시 설정합니다.
-
-🟢 **실행**
-
-```powershell
-# 저장소 루트로 이동하고 경로를 $repo에 저장
-Set-Location <이 저장소를 클론한 경로>
-$repo = (Get-Location).Path
-# kubectl이 02에서 받은 kubeconfig 파일을 쓰도록 지정
-$env:KUBECONFIG = "$repo\.azure\kubeconfig"
-# 02장 2)에서 저장한 접미사로 1)의 변수 복구
-$suffix = Get-Content "$repo\.azure\suffix.txt"
-$sub    = az account show --query id -o tsv
-$loc    = 'koreacentral'
-$rg     = "rg-foundry-byoaks-krc-$suffix"
-$aks    = 'aks-foundry-byoaks-krc'
-$acct   = "cog-byoaks-$suffix"
-$proj   = 'byoaks-krc'
-$hostMi = "id-byoaks-$suffix-hosting"
-$wlMi   = "id-byoaks-$suffix-workload"
-$st     = "stbyoaks$suffix"
-$acr    = "crbyoaks$suffix"
-$law    = "log-byoaks-$suffix"
-$appi   = "appi-byoaks-$suffix"
-$model  = 'gpt-oss-120b'
-$aksId  = az aks show -g $rg -n $aks --query id -o tsv
-$projEp = "https://$acct.services.ai.azure.com/api/projects/$proj"
-# 2) 이후 단계에서 시작한다면 이미 만든 리소스의 ID를 다시 조회(아직 없는 리소스는 빈 값)
-$hostId  = az identity show -g $rg -n $hostMi --query id -o tsv 2>$null
-$hostPid = az identity show -g $rg -n $hostMi --query principalId -o tsv 2>$null
-$wlId    = az identity show -g $rg -n $wlMi   --query id -o tsv 2>$null
-$wlPid   = az identity show -g $rg -n $wlMi   --query principalId -o tsv 2>$null
-$stId    = az storage account show -g $rg -n $st --query id -o tsv 2>$null
-$acctId  = az cognitiveservices account show -g $rg -n $acct --query id -o tsv 2>$null
-$projNs  = kubectl get ns -l foundry.ai/hosted-agent-project=true -o jsonpath='{.items[0].metadata.name}' 2>$null
-# 클러스터 접속과 노드 Ready 상태를 확인
-kubectl get nodes
-```
-
-📋 **예상 출력**
-
-- `kubectl get nodes`가 노드 2대를 `Ready`로 보여 줍니다.
-
-</details>
-
 ### 1) 변수 설정
 
 👁️ **설명**

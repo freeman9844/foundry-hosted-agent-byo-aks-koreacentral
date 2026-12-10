@@ -20,7 +20,7 @@
 ## 시작 전 상태
 
 - [04. 에이전트 배포와 호출](04-deploy-invoke-agent.md)의 완료 체크포인트를 모두 통과했다.
-- 03장 1)의 변수와 `$projEp`, `$projNs`가 이 셸에 있다. 새 창이면 0.을 실행한다.
+- 03장 1)의 변수와 `$projEp`, `$projNs`가 이 셸에 있다(04장을 진행한 같은 창).
 - 이 저장소의 `samples\seoul-time-agent` 폴더가 있다(저장소에 포함).
 
 
@@ -42,54 +42,6 @@
 4. instance identity에 모델 호출 권한을 줍니다.
 5. 호출해서 도구 호출과 멀티턴을 확인합니다.
 6. 세션 로그에서 도구 루프를 확인합니다.
-
-## 0. 새 셸에서 상태 복구 (선택)
-
-<details>
-<summary>새 PowerShell 창에서 다시 시작할 때 실행할 명령 보기</summary>
-
-👁️ **설명**
-
-같은 창을 계속 쓰면 건너뜁니다. 새 창에서는 `$repo`, kubeconfig 경로, 03장 변수, 이 모듈의 에이전트·호출 변수를 다시 설정합니다.
-
-🟢 **실행**
-
-```powershell
-# 저장소 루트로 이동하고 경로를 $repo에 저장
-Set-Location <이 저장소를 클론한 경로>
-$repo = (Get-Location).Path
-# kubectl이 02에서 받은 kubeconfig 파일을 쓰도록 지정
-$env:KUBECONFIG = "$repo\.azure\kubeconfig"
-# 02장 2)에서 저장한 접미사로 03장 변수 복구
-$suffix = Get-Content "$repo\.azure\suffix.txt"
-$rg     = "rg-foundry-byoaks-krc-$suffix"
-$acct   = "cog-byoaks-$suffix"
-$proj   = 'byoaks-krc'
-$acr    = "crbyoaks$suffix"
-$model  = 'gpt-oss-120b'
-$projEp = "https://$acct.services.ai.azure.com/api/projects/$proj"
-$projNs = kubectl get ns -l foundry.ai/hosted-agent-project=true -o jsonpath='{.items[0].metadata.name}'
-# 이 모듈의 에이전트 이름과 버전 API 주소
-$agent  = 'seoul-time-agent'
-$verUrl = "$projEp/agents/$agent/versions"
-$acctId = az cognitiveservices account show -g $rg -n $acct --query id -o tsv
-# 3)까지 진행했다면 가장 최근 버전 정보를 다시 조회해 $v에 저장
-$v = (az rest --method get --url "$($verUrl)?api-version=v1" --resource https://ai.azure.com -o json | ConvertFrom-Json).data |
-  Sort-Object { [int]$_.version } | Select-Object -Last 1
-# 5)·6)에서 쓰는 Responses 주소, 토큰(약 1시간 유효), 호출 공통 인수
-$respUrl = "$projEp/agents/$agent/endpoint/protocols/openai/responses?api-version=v1"
-$tok = az account get-access-token --resource https://ai.azure.com --query accessToken -o tsv
-$irm = @{ Method = 'Post'; Uri = $respUrl; Headers = @{ Authorization = "Bearer $tok" }; ContentType = 'application/json; charset=utf-8' }
-# 6)만 다시 볼 때는 5)에서 출력된 세션 ID를 직접 넣음
-# $sid = '<session-id>'
-$projNs
-```
-
-📋 **예상 출력**
-
-- 프로젝트 namespace 이름(`foundry-byoaks-krc-<id>`)이 출력됩니다.
-
-</details>
 
 ### 1) 샘플 에이전트 코드 살펴보기
 

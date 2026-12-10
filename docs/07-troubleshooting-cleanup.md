@@ -41,34 +41,6 @@
 3. 남은 리소스가 없는지 확인합니다.
 4. 로컬 파일을 정리합니다.
 
-## 0. 새 셸에서 상태 복구 (선택)
-
-<details>
-<summary>새 PowerShell 창에서 다시 시작할 때 실행할 명령 보기</summary>
-
-👁️ **설명**
-
-같은 창을 계속 쓰면 건너뜁니다. 새 창에서는 02장 2)에서 저장한 접미사로 리소스 그룹과 Foundry 계정 이름을 다시 만듭니다.
-
-🟢 **실행**
-
-```powershell
-# 저장소 루트를 $repo에 저장
-Set-Location <이 저장소를 클론한 경로>
-$repo = (Get-Location).Path
-# 02장 2)에서 저장한 접미사로 삭제 대상 이름 복구
-$suffix = Get-Content "$repo\.azure\suffix.txt"
-$loc    = 'koreacentral'
-$rg     = "rg-foundry-byoaks-krc-$suffix"
-$acct   = "cog-byoaks-$suffix"
-$rg
-```
-
-📋 **예상 출력**
-
-- `rg-foundry-byoaks-krc-<suffix>`가 출력됩니다. 02\~06장에서 쓴 이름과 같은지 확인합니다.
-
-</details>
 ### 1) 결과와 BYO AKS preview 제약 되짚기
 
 👁️ **설명**

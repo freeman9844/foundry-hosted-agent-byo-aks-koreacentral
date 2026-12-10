@@ -40,7 +40,7 @@ BeforeAll {
         $m = [regex]::Match($Text, '(?s)\n## 진행 순서\s*(.*?)\n## 완료 체크포인트')
         if (-not $m.Success) { return @() }
         $body = $m.Groups[1].Value
-        $heads = [regex]::Matches($body, '(?m)^(## 0\. .+|### \d+\) .+)$')
+        $heads = [regex]::Matches($body, '(?m)^(### \d+\) .+)$')
         for ($i = 0; $i -lt $heads.Count; $i++) {
             $start = $heads[$i].Index + $heads[$i].Length
             $end = if ($i + 1 -lt $heads.Count) { $heads[$i + 1].Index } else { $body.Length }
@@ -68,6 +68,15 @@ Describe 'README workshop layout' {
         $headings = @([regex]::Matches($readme, '(?m)^## (.+?)\s*$') | ForEach-Object { $_.Groups[1].Value })
         $headings.IndexOf('소개 장표') | Should -Be ($headings.IndexOf('아키텍처') + 1)
         $readme | Should -Match '\]\(slides/byoaks-intro\.pptx\)'
+    }
+
+    It 'places the verification summary right after the module list' {
+        $headings = @([regex]::Matches($readme, '(?m)^## (.+?)\s*$') | ForEach-Object { $_.Groups[1].Value })
+        $headings.IndexOf('검증 결과 요약') | Should -Be ($headings.IndexOf('모듈 목차') + 1)
+    }
+
+    It 'does not point to the removed new-shell restore sections' {
+        $readme | Should -Not -Match '새 셸에서 상태 복구'
     }
 
     It 'separates major sections with horizontal rules' {
@@ -111,6 +120,11 @@ Describe 'Module <Name> workshop layout' -ForEach $moduleCases {
     It 'has numbered steps starting at 1)' {
         $steps.Count | Should -BeGreaterThan 0
         $steps.Heading | Where-Object { $_ -like '### 1)*' } | Should -Not -BeNullOrEmpty
+    }
+
+    It 'has no optional new-shell restore section or references to it' {
+        $text | Should -Not -Match '(?m)^## 0\. '
+        $text | Should -Not -Match '새 셸에서 상태 복구|0\.(을|으로|의) '
     }
 
     It 'gives every step a standalone tag marker' {

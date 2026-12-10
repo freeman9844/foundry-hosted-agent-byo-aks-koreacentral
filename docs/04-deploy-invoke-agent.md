@@ -22,7 +22,7 @@
 ## 시작 전 상태
 
 - [03. Foundry 프로비저닝](03-provision-foundry.md)의 완료 체크포인트를 모두 통과했다.
-- 03장 1)의 변수와 `$projEp`, `$projNs`가 이 셸에 있다. 새 창이면 0.을 실행한다.
+- 03장 1)의 변수와 `$projEp`, `$projNs`가 이 셸에 있다(03장을 진행한 같은 창).
 - 본인에게 Foundry 계정 범위 `Foundry User`가 할당되어 있다(03장 8)).
 - 로컬에 Docker Desktop이 없어도 된다(ACR 원격 빌드).
 
@@ -47,53 +47,6 @@
 6. 클러스터에서 세션 Pod를 확인합니다.
 7. 세션 로그 스트림을 확인합니다.
 8. 06장에서 쓸 `azd` 환경을 만듭니다.
-
-## 0. 새 셸에서 상태 복구 (선택)
-
-<details>
-<summary>새 PowerShell 창에서 다시 시작할 때 실행할 명령 보기</summary>
-
-👁️ **설명**
-
-같은 창을 계속 쓰면 건너뜁니다. 새 창에서는 `$repo`, kubeconfig 경로, 03장 변수, 이 모듈의 에이전트 변수를 다시 설정합니다.
-
-🟢 **실행**
-
-```powershell
-# 저장소 루트로 이동하고 경로를 $repo에 저장
-Set-Location <이 저장소를 클론한 경로>
-$repo = (Get-Location).Path
-# kubectl이 02에서 받은 kubeconfig 파일을 쓰도록 지정
-$env:KUBECONFIG = "$repo\.azure\kubeconfig"
-# 02장 2)에서 저장한 접미사로 03장 변수 복구
-$suffix = Get-Content "$repo\.azure\suffix.txt"
-$sub    = az account show --query id -o tsv
-$loc    = 'koreacentral'
-$rg     = "rg-foundry-byoaks-krc-$suffix"
-$aks    = 'aks-foundry-byoaks-krc'
-$acct   = "cog-byoaks-$suffix"
-$proj   = 'byoaks-krc'
-$acr    = "crbyoaks$suffix"
-$appi   = "appi-byoaks-$suffix"
-$model  = 'gpt-oss-120b'
-$projEp = "https://$acct.services.ai.azure.com/api/projects/$proj"
-$projNs = kubectl get ns -l foundry.ai/hosted-agent-project=true -o jsonpath='{.items[0].metadata.name}'
-# 이 모듈의 에이전트 이름과 버전 API 주소
-$agent  = 'agent-framework-agent-basic-responses-byoaks'
-$verUrl = "$projEp/agents/$agent/versions"
-# 2)까지 진행했다면 가장 최근 버전 정보를 다시 조회해 $v에 저장
-$v = (az rest --method get --url "$($verUrl)?api-version=v1" --resource https://ai.azure.com -o json | ConvertFrom-Json).data |
-  Sort-Object { [int]$_.version } | Select-Object -Last 1
-# 5)까지 진행했다면 마지막 응답의 세션 ID를 다시 넣음
-# $sid = '<session-id>'
-$projNs
-```
-
-📋 **예상 출력**
-
-- 프로젝트 namespace 이름(`foundry-byoaks-krc-<id>`)이 출력됩니다.
-
-</details>
 
 ### 1) 이미지 빌드 (`az acr build`)
 
