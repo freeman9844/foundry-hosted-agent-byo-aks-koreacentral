@@ -5,6 +5,7 @@ deck:
   mode: fit
   target_slides: 3
   story: off
+  sources_on_slide: true
   script: full
   audience: BYO AKS를 처음 접하는 엔지니어
   purpose: Foundry Hosted Agent on your own AKS의 개념·이점·아키텍처 이해
@@ -23,10 +24,10 @@ slides:
 
       오른쪽 표는 Learn 문서의 공동 운영 모델을 그대로 옮긴 거예요. Microsoft는 Agent Service와 API, 플랫폼 구성 요소, 호출 라우팅, 서비스 상태를 책임집니다. 우리는 클러스터와 노드 풀, 네트워크, ID와 Storage, 그리고 에이전트 코드와 용량, 모니터링을 책임지죠. 그러니까 도입 전에 이 오른쪽 열을 누가 맡을지부터 정하셔야 합니다.
 
-      아래 한 줄도 기억해 주세요. fully managed 호스팅과 다른 점은 인프라가 어디에 있느냐입니다. 그리고 이 방식은 Foundry 리소스를 만들 때 고릅니다.
+      아래 한 줄도 기억해 주세요. fully managed 호스팅과 가장 큰 차이는 인프라가 어디에 있느냐입니다. 이 방식은 Foundry 리소스를 만들 때 고르고요, 아직 preview라 일부 기능은 다르게 동작하는데 이건 다음 장 고려사항에서 짚겠습니다.
 
       그럼 굳이 내 AKS에서 돌리면 무엇이 좋을까요? 다음 장에서 이점을 네 가지로 보겠습니다.
-    source: "Microsoft Learn — Hosted agents on your own AKS cluster (concepts, 2026-12-03 업데이트): https://learn.microsoft.com/en-us/azure/foundry/agents/concepts/hosted-agent-own-aks · Feature availability (2026-12-08 업데이트): https://learn.microsoft.com/en-us/azure/foundry/agents/concepts/hosted-agent-own-aks-feature-availability"
+    source: "출처: Microsoft Learn — Hosted agents on your own AKS cluster (concepts), Feature availability (2026-12)"
     blocks:
       - type: cards
         row: 1
@@ -55,7 +56,7 @@ slides:
         row: 2
         style: bar
         icon: "fluent:info"
-        text: "fully managed와 다른 점은 호스팅 인프라 위치(Microsoft 관리 vs 내 AKS) — Foundry 리소스 생성 시 선택"
+        text: "fully managed와의 근본 차이는 호스팅 인프라 위치(Microsoft 관리 vs 내 AKS) — Foundry 리소스 생성 시 선택, preview라 일부 기능은 다름"
   - layout: content
     archetype: catalog
     grid: {valign: middle}
@@ -77,7 +78,7 @@ slides:
       다만 아래 고려사항은 꼭 챙기셔야 해요. 아직 preview라서 fully managed와 기능 차이가 있습니다. 노드를 줄이면 그 노드에 있던 활성 세션은 HTTP 503을 받고요. egress를 Enforced로 걸 때는 모델 경로인 openai 경로를 허용해야 응답이 옵니다.
 
       그럼 이 구성 요소들이 실제로 어떻게 연결될까요? 마지막 장에서 호출 흐름을 번호 순서대로 따라가 보겠습니다.
-    source: "Microsoft Learn — Why host agents on your own AKS cluster? (concepts): https://learn.microsoft.com/en-us/azure/foundry/agents/concepts/hosted-agent-own-aks · 검증 근거: 이 저장소 README 검증 결과 요약, docs/04·06·07 (Korea Central, 2026-12-05~08)"
+    source: "출처: Microsoft Learn concepts — Why host agents on your own AKS cluster? · 검증: 이 저장소 docs/04·06·07 (Korea Central)"
     blocks:
       - type: cards
         style: accent-top
@@ -103,22 +104,22 @@ slides:
   - layout: content
     archetype: architecture
     title: 구성 요소와 호출 흐름
-    subtitle: Foundry는 관리·라우팅을, 실행과 데이터는 내 구독에서
+    subtitle: Foundry는 관리·라우팅을, 실행·스냅샷·이미지·관측은 내 구독에서
     notes: |
-      이점을 봤으니 이제 구성 요소가 어떻게 이어지는지 그림으로 보겠습니다. 핵심은 Foundry는 관리와 라우팅만 하고, 실행과 데이터는 우리 구독 안에 머문다는 점이에요.
+      이점을 봤으니 이제 구성 요소가 어떻게 이어지는지 그림으로 보겠습니다. 핵심은 Foundry는 관리와 라우팅을 맡고, 실행과 스냅샷 저장소, 이미지, 관측 데이터는 우리 구독에 있다는 점이에요.
 
       동그라미 번호를 따라가시면 됩니다. 먼저 개발자가 에이전트 이미지를 Container Registry에 올리고, Foundry Agent Service에 버전을 만든 다음 호출을 보냅니다. 이게 1번과 2번이에요.
 
-      3번, Agent Service는 이 요청을 우리 AKS 클러스터로 라우팅합니다. 클러스터 안에는 foundry-system이라는 구성 요소들이 있어요. router, controller, egress 프록시, 텔레메트리 수집기가 여기 들어 있습니다.
+      3번, Agent Service는 이 요청을 우리 AKS 클러스터로 라우팅합니다. 클러스터에는 foundry-system이라는 구성 요소들이 깔려 있어요. router와 controller 같은 Deployment가 있고, egress 프록시와 텔레메트리 수집기는 DaemonSet이라 sandbox 노드마다 하나씩 뜹니다. 그래서 sandbox 풀 용량을 잡을 때 이 Pod들도 같이 계산하셔야 해요.
 
-      4번, 이 구성 요소가 sandbox 노드 풀에 세션 Pod를 띄웁니다. 이미지는 점선처럼 Container Registry에서 pull 하고요. 5번, 에이전트가 모델을 부를 때는 egress 프록시를 거쳐 Foundry Models의 gpt-oss-120b로 나갑니다.
+      4번, 이 구성 요소가 sandbox 노드 풀에 세션 Pod를 띄웁니다. 이미지는 점선처럼 Container Registry에서 pull 하고요. 5번, 에이전트가 모델을 부를 때는 같은 노드의 egress 프록시를 거쳐 Foundry Models의 gpt-oss-120b로 나갑니다.
 
-      6번, 세션 스냅샷은 private endpoint를 거쳐 우리 Storage Account에 저장됩니다. 7번, trace와 log는 수집기를 거쳐 Application Insights로 모이죠.
+      6번, 세션 스냅샷은 private endpoint를 거쳐 우리 Storage Account에 저장됩니다. 7번, trace와 log는 수집기를 거쳐 Application Insights로 모이죠. 다만 프롬프트는 모델로, 대화 상태 일부는 Foundry 쪽 storage API로 나간다는 점은 보안 검토 때 같이 보셔야 합니다.
 
       왼쪽 아래 Managed Identity도 보시죠. hosting identity는 확장 설치를, workload identity는 Storage 쓰기를, agent identity는 모델 호출 권한을 맡습니다.
 
       그래서 문제가 생기면 이 그림으로 Foundry 쪽인지, 우리 클러스터 쪽인지부터 나눠 보시면 됩니다. 실제 구축 순서와 명령어, 트러블슈팅은 저장소 가이드에 정리해 두었으니 직접 따라 해 보시길 권합니다. 들어 주셔서 감사합니다.
-    source: "이 저장소 README 아키텍처, docs/03 연결 구조, docs/06 egress 제어 (Korea Central 검증, 2026-12-05~08) · Microsoft Learn concepts: https://learn.microsoft.com/en-us/azure/foundry/agents/concepts/hosted-agent-own-aks"
+    source: "출처: 이 저장소 README 아키텍처, docs/03 연결 구조, docs/06 egress 제어 (Korea Central 검증, 2026-12)"
     blocks:
       - type: diagram
         layout: grid
@@ -126,22 +127,24 @@ slides:
           - {id: fdy, label: "Foundry (Korea Central)", style: region, icon: "azure:ai-foundry"}
           - {id: sub, label: "고객 구독 (Korea Central)", style: region}
           - {id: aks, label: AKS 클러스터, style: boundary, parent: sub}
-          - {id: pool, label: sandbox 노드 풀, style: subnet, parent: aks}
+          - {id: pool, label: "sandbox 노드 풀 (Kata)", style: subnet, parent: aks}
         nodes:
           - {id: dev, label: 개발자·클라이언트, icon: "fluent:person", sub: "az · azd", pos: [1, 1]}
           - {id: svc, label: Foundry Agent Service, icon: "azure:foundry-agent-service", sub: 계정·프로젝트, group: fdy, pos: [2, 1]}
-          - {id: model, label: Foundry Models, icon: "azure:foundry-models", sub: gpt-oss-120b, group: fdy, pos: [3, 1]}
-          - {id: fs, label: AKS, icon: "azure:kubernetes-services", sub: "foundry-system: router · controller · egress 프록시 · 수집기", group: aks, pos: [2, 2], w: 230}
-          - {id: sbx, label: 세션 Pod, icon: "fluent:cube", sub: "에이전트 컨테이너 · kata-vm-isolation", group: pool, pos: [3, 2], w: 230}
+          - {id: model, label: Foundry Models, icon: "azure:foundry-models", sub: gpt-oss-120b, group: fdy, pos: [4, 1]}
+          - {id: fs, label: foundry-system, icon: "fluent:settings", sub: "router · controller 등<br>(Deployment)", group: aks, pos: [2, 2], w: 230}
+          - {id: sbx, label: 세션 Pod, icon: "fluent:cube", sub: "에이전트 컨테이너<br>kata-vm-isolation", group: pool, pos: [3, 2]}
+          - {id: px, label: "egress 프록시 · 수집기", icon: "fluent:shield", sub: "foundry-system<br>(DaemonSet)", group: pool, pos: [4, 2]}
           - {id: mi, label: Managed Identity, icon: "azure:managed-identities", sub: "hosting · workload<br>agent identity", group: sub, pos: [1, 3]}
           - {id: st, label: Storage Account, icon: "azure:storage-accounts", sub: "세션 스냅샷 · Blob PE", step: "⑥ 스냅샷 저장", group: sub, pos: [2, 3]}
           - {id: acr, label: Container Registry, icon: "azure:container-registries", sub: "에이전트 이미지 (pull)", group: sub, pos: [3, 3]}
-          - {id: appi, label: Application Insights, icon: "azure:application-insights", sub: "trace · log", group: sub, pos: [4, 3]}
+          - {id: appi, label: Application Insights, icon: "azure:application-insights", sub: "trace · log", step: "⑦ 텔레메트리 수집", group: sub, pos: [4, 3]}
         edges:
           - {from: dev, to: svc, label: "① 버전 생성 ② 호출"}
           - {from: svc, to: fs, label: "③ 클러스터로 라우팅", exit: bottom, enter: top}
           - {from: fs, to: sbx, label: "④ 세션 실행", exit: right, enter: left}
-          - {from: sbx, to: model, label: "⑤ 모델 호출 (egress 프록시)", exit: top, enter: bottom}
+          - {from: sbx, to: px, label: "egress · OTLP", exit: right, enter: left}
+          - {from: px, to: model, label: "⑤ 모델 호출", exit: top, enter: bottom}
           - {from: fs, to: st, exit: bottom, enter: top}
-          - {from: sbx, to: appi, label: "⑦ 텔레메트리 (수집기 경유)"}
+          - {from: px, to: appi, exit: bottom, enter: top}
           - {from: acr, to: sbx, style: dashed, exit: top, enter: bottom}
