@@ -4,3 +4,7 @@ work/
 .env
 kubeconfig*
 testResults.xml
+
+# msdeck build artifacts
+slides/*_render/
+slides/*.build.json

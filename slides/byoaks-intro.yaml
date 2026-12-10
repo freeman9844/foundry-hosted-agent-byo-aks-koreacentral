@@ -1,0 +1,74 @@
+deck:
+  title: Foundry Hosted Agent on your own AKS
+  theme: dark
+  level: L200
+  mode: fit
+  target_slides: 3
+  story: off
+  script: full
+  audience: BYO AKS를 처음 접하는 엔지니어
+  purpose: Foundry Hosted Agent on your own AKS의 개념·이점·아키텍처 이해
+slides:
+  - layout: content
+    archetype: mapping
+    kicker: Preview
+    title: Hosted agent on your own AKS란?
+    subtitle: Foundry가 관리·호출을 맡고, 에이전트 컨테이너는 내 AKS의 Kata 격리 노드에서 실행
+    source: "Microsoft Learn — Hosted agents on your own AKS cluster (concepts, 2026-12-03 업데이트): https://learn.microsoft.com/en-us/azure/foundry/agents/concepts/hosted-agent-own-aks · Feature availability (2026-12-08 업데이트): https://learn.microsoft.com/en-us/azure/foundry/agents/concepts/hosted-agent-own-aks-feature-availability"
+    blocks:
+      - type: cards
+        row: 1
+        cols: "1-5"
+        columns: 1
+        style: accent-left
+        items:
+          - icon: "azure:ai-foundry"
+            title: Foundry = 관리·호출 plane
+            body: 에이전트 정의·버전, 인증된 호출 라우팅, 플랫폼 구성 요소 배포·업데이트
+          - icon: "azure:kubernetes-services"
+            title: 내 AKS = 실행 plane
+            body: 에이전트 컨테이너는 Kata VM 격리 sandbox 노드 풀에서, 네트워크·ID·Storage·ACR은 내 구독에서
+      - type: table
+        row: 1
+        cols: "6-12"
+        heading: 공동 운영 모델 (co-owned operating model)
+        columns: [Microsoft 관리, 고객 관리]
+        row_h: 84
+        rows:
+          - [Agent Service와 API, "AKS 클러스터·노드 풀·Kubernetes 버전·노드 이미지"]
+          - [Foundry 관리 구성 요소의 배포·업데이트, "VNet·DNS·경로·방화벽·private endpoint"]
+          - [에이전트 오케스트레이션·인증된 호출 라우팅, "managed identity·역할 할당·Storage·ACR"]
+          - [Foundry 서비스 상태, "에이전트 코드·이미지·클러스터 용량·고객 측 모니터링"]
+      - type: callout
+        row: 2
+        style: bar
+        icon: "fluent:info"
+        text: "fully managed와 다른 점은 호스팅 인프라 위치(Microsoft 관리 vs 내 AKS) — Foundry 리소스 생성 시 선택"
+  - layout: content
+    archetype: catalog
+    grid: {valign: middle}
+    title: 왜 내 AKS에서 실행하나?
+    subtitle: 기존 AKS 거버넌스·네트워크·운영 관행 안에서 hosted agent를 실행
+    source: "Microsoft Learn — Why host agents on your own AKS cluster? (concepts): https://learn.microsoft.com/en-us/azure/foundry/agents/concepts/hosted-agent-own-aks · 검증 근거: 이 저장소 README 검증 결과 요약, docs/04·06·07 (Korea Central, 2026-12-05~08)"
+    blocks:
+      - type: cards
+        style: accent-top
+        columns: 4
+        items:
+          - icon: "azure:policy"
+            title: "기존 Kubernetes<br>거버넌스 경계 그대로"
+            body: "검증: 세션 Pod가 kata-vm-isolation으로 sandbox 노드에서 실행 (V1)"
+          - icon: "azure:virtual-networks"
+            title: "네트워크·ID·Storage·<br>ACR을 고객이 관리"
+            body: "검증: Blob private endpoint로 세션 스냅샷 저장 (V2), workload MI·agent identity, egress Audit→Enforced"
+          - icon: "azure:monitor"
+            title: "기존 용량·정책·<br>모니터링 관행 적용"
+            body: "검증: sandbox 노드 풀 1→2→1 스케일 (V4), Application Insights trace 수집 (V3)"
+          - icon: "azure:ai-foundry"
+            title: "배포·호출·구성 요소<br>관리는 Foundry에"
+            body: "검증: az rest·azd로 버전 생성·호출, Foundry 포털에 에이전트 표시"
+      - type: callout
+        style: bar
+        icon: "fluent:warning"
+        title: 고려사항
+        text: "preview — fully managed와 일부 기능 차이 · 노드 축소 시 해당 노드의 활성 세션은 HTTP 503 · egress Enforced는 모델 경로(/openai/*) 허용 필수"
